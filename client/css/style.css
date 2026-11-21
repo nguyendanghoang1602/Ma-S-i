@@ -1,0 +1,1461 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=MedievalSharp&family=Montserrat:wght@400;500;600;700&display=swap');
+@import url('./animations.css');
+
+:root {
+  --font-title: 'Cinzel', serif;
+  --font-medieval: 'MedievalSharp', cursive, serif;
+  --font-body: 'Montserrat', sans-serif;
+
+  --bg-dark: #0d0a11;
+  --bg-panel: rgba(18, 14, 24, 0.88);
+  --bg-panel-border: #4d3b2b;
+  --gold-primary: #d4af37;
+  --gold-glow: rgba(212, 175, 55, 0.4);
+  --amber-campfire: #ff9e00;
+  --crimson-werewolf: #e63946;
+  --crimson-dark: #631015;
+  --mystic-blue: #48bfe3;
+  --mystic-purple: #9d4edd;
+  --text-main: #f1ebd9;
+  --text-muted: #a3978b;
+  --safe-green: #2a9d8f;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-dark);
+  color: var(--text-main);
+  font-family: var(--font-body);
+}
+
+/* 3D Canvas Mount */
+.canvas-container {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(circle at center, #1b1322 0%, #070509 100%);
+}
+
+/* Atmospheric Vignette */
+.vignette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.85);
+  transition: all 1.5s ease;
+}
+
+.night-vignette {
+  box-shadow: inset 0 0 160px rgba(4, 10, 26, 0.92), inset 0 0 60px rgba(72, 191, 227, 0.15);
+}
+
+.day-vignette {
+  box-shadow: inset 0 0 100px rgba(20, 10, 2, 0.75), inset 0 0 40px rgba(255, 158, 0, 0.12);
+}
+
+/* UI Overlay Wrapper */
+.ui-main-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Make interactive components receive pointer events */
+.top-hud-bar,
+.player-list-container,
+.chat-box-container,
+.lobby-container,
+.modal-backdrop,
+.victory-screen,
+.phase-banner {
+  pointer-events: auto;
+}
+
+/* Hidden utility */
+.hidden {
+  display: none !important;
+}
+
+/* =========================================================
+   TOP HUD BAR
+   ========================================================= */
+.top-hud-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  background: linear-gradient(180deg, rgba(13, 10, 17, 0.95) 0%, rgba(13, 10, 17, 0) 100%);
+  pointer-events: auto;
+}
+
+.hud-left, .hud-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.hud-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-title);
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: var(--gold-primary);
+  text-shadow: 0 0 12px var(--gold-glow);
+}
+
+.hud-logo {
+  font-size: 24px;
+  animation: flameFlicker 2s infinite ease-in-out;
+}
+
+.hud-room-code-tag {
+  background: rgba(35, 27, 43, 0.85);
+  border: 1px solid var(--bg-panel-border);
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.hud-room-code-tag strong {
+  color: var(--amber-campfire);
+  letter-spacing: 2px;
+}
+
+.my-role-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(28, 22, 36, 0.9);
+  border: 1px solid var(--gold-primary);
+  padding: 6px 14px;
+  border-radius: 6px;
+  box-shadow: 0 0 15px var(--gold-glow);
+}
+
+.role-icon {
+  font-size: 22px;
+}
+
+.role-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.role-sub {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: var(--text-muted);
+}
+
+.role-name {
+  font-family: var(--font-title);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gold-primary);
+}
+
+.hud-icon-btn {
+  background: rgba(26, 20, 33, 0.8);
+  border: 1px solid var(--bg-panel-border);
+  color: var(--text-main);
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  transition: all 0.2s ease;
+}
+
+.hud-icon-btn:hover {
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 10px var(--gold-glow);
+  transform: translateY(-2px);
+}
+
+/* =========================================================
+   PHASE ANNOUNCEMENT BANNER & COUNTDOWN
+   ========================================================= */
+.phase-banner {
+  animation: bannerSlideDown 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  margin-top: 10px;
+}
+
+.banner-frame {
+  display: flex;
+  align-items: center;
+  background: linear-gradient(90deg, rgba(20, 16, 26, 0) 0%, rgba(20, 16, 26, 0.95) 20%, rgba(20, 16, 26, 0.95) 80%, rgba(20, 16, 26, 0) 100%);
+  padding: 8px 30px;
+  border-bottom: 2px solid var(--gold-primary);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
+}
+
+.banner-content {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.phase-icon-container {
+  font-size: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.phase-text-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+}
+
+.phase-title {
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: var(--gold-primary);
+  text-shadow: 0 0 10px var(--gold-glow);
+}
+
+.phase-subtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 320px;
+}
+
+/* SVG Countdown Timer */
+.timer-widget {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timer-svg {
+  transform: rotate(-90deg);
+}
+
+.timer-bg-circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 5;
+}
+
+.timer-progress-circle {
+  fill: none;
+  stroke: var(--amber-campfire);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.8s linear, stroke 0.4s ease;
+  filter: drop-shadow(0 0 6px var(--amber-campfire));
+}
+
+.timer-progress-circle.urgent-stroke {
+  stroke: var(--crimson-werewolf);
+  filter: drop-shadow(0 0 12px var(--crimson-werewolf));
+}
+
+.timer-number {
+  position: absolute;
+  font-family: var(--font-title);
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--amber-campfire);
+}
+
+.timer-number.urgent-pulse {
+  animation: urgentPulse 0.8s infinite ease-in-out;
+}
+
+/* Phase Theme Variants */
+.phase-night .phase-title {
+  color: var(--mystic-blue);
+  text-shadow: 0 0 12px rgba(72, 191, 227, 0.7);
+}
+
+.phase-voting .phase-title {
+  color: var(--crimson-werewolf);
+  text-shadow: 0 0 14px rgba(230, 57, 70, 0.8);
+}
+
+/* =========================================================
+   PLAYER STATUS LIST (Campfire Roster)
+   ========================================================= */
+.player-list-container {
+  position: fixed;
+  top: 80px;
+  right: 20px;
+  width: 300px;
+  max-height: calc(100vh - 100px);
+  background: var(--bg-panel);
+  border: 1.5px solid var(--bg-panel-border);
+  border-radius: 8px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  z-index: 6;
+  overflow: hidden;
+}
+
+.player-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--bg-panel-border);
+  background: rgba(10, 8, 14, 0.6);
+  font-family: var(--font-title);
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--gold-primary);
+}
+
+.player-count-badge {
+  background: rgba(212, 175, 55, 0.15);
+  border: 1px solid var(--gold-primary);
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 10px;
+  color: var(--gold-primary);
+}
+
+.player-cards-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
+  max-height: calc(100vh - 170px);
+}
+
+/* Custom Scrollbar */
+.player-cards-grid::-webkit-scrollbar,
+.chat-messages::-webkit-scrollbar {
+  width: 6px;
+}
+
+.player-cards-grid::-webkit-scrollbar-track,
+.chat-messages::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.player-cards-grid::-webkit-scrollbar-thumb,
+.chat-messages::-webkit-scrollbar-thumb {
+  background: var(--bg-panel-border);
+  border-radius: 3px;
+}
+
+.player-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(30, 24, 38, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.player-card:hover {
+  background: rgba(45, 36, 58, 0.8);
+  border-color: var(--gold-primary);
+  transform: translateX(-3px);
+}
+
+.player-card.selected {
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 12px var(--gold-glow);
+  background: rgba(55, 42, 68, 0.85);
+}
+
+.player-card.is-self {
+  border-left: 3px solid var(--gold-primary);
+}
+
+.player-card.dead {
+  opacity: 0.45;
+  filter: grayscale(0.85);
+}
+
+.player-card-seat {
+  font-size: 10px;
+  color: var(--text-muted);
+  width: 18px;
+}
+
+.player-avatar-wrapper {
+  position: relative;
+}
+
+.player-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 14px;
+  color: #fff;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+}
+
+.speaking-indicator {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  display: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.player-card.is-speaking .speaking-indicator {
+  display: flex;
+}
+
+.speaking-indicator span {
+  width: 3px;
+  background: #2ec4b6;
+  border-radius: 2px;
+  animation: speakingWave 0.6s infinite ease-in-out;
+}
+
+.speaking-indicator span:nth-child(2) { animation-delay: 0.2s; }
+.speaking-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+.player-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.player-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.player-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.self-tag {
+  font-size: 10px;
+  color: var(--gold-primary);
+}
+
+.player-badges {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  font-size: 9px;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.badge-dead { background: #551111; color: #ff8888; }
+.badge-mayor { background: #6b4d1b; color: #ffdc73; }
+.badge-bot { background: #26384a; color: #8bc34a; }
+
+.player-role-tag {
+  font-size: 10px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.role-werewolf { color: var(--crimson-werewolf); }
+.role-village { color: var(--safe-green); }
+
+.vote-count-pill {
+  font-size: 10px;
+  color: var(--amber-campfire);
+  margin-top: 2px;
+}
+
+.card-action-btn {
+  background: var(--gold-primary);
+  border: none;
+  color: #1a1520;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 10px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.card-action-btn:hover {
+  transform: scale(1.05);
+}
+
+.card-action-btn.werewolf {
+  background: var(--crimson-werewolf);
+  color: #fff;
+}
+
+/* =========================================================
+   CHAT BOX WITH 'ALL' AND 'WEREWOLF NIGHT' TABS
+   ========================================================= */
+.chat-box-container {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  width: 360px;
+  background: var(--bg-panel);
+  border: 1.5px solid var(--bg-panel-border);
+  border-radius: 8px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  z-index: 6;
+  transition: height 0.3s ease;
+}
+
+.chat-box-container.collapsed .chat-body,
+.chat-box-container.collapsed .quick-phrases-bar,
+.chat-box-container.collapsed .chat-input-area {
+  display: none;
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--bg-panel-border);
+  background: rgba(10, 8, 14, 0.7);
+}
+
+.chat-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.chat-tab-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.2s ease;
+}
+
+.chat-tab-btn:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.chat-tab-btn.active {
+  color: var(--gold-primary);
+  border-color: var(--gold-primary);
+  background: rgba(212, 175, 55, 0.15);
+}
+
+.chat-tab-btn.werewolf-tab.active {
+  color: var(--crimson-werewolf);
+  border-color: var(--crimson-werewolf);
+  background: rgba(230, 57, 70, 0.2);
+}
+
+.chat-toggle-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 4px;
+}
+
+.chat-body {
+  height: 220px;
+  overflow-y: auto;
+  padding: 10px;
+}
+
+.chat-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+.msg-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.msg-sender {
+  font-weight: 700;
+  color: var(--amber-campfire);
+}
+
+.msg-time {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.msg-content {
+  color: var(--text-main);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.wolf-msg {
+  border-left: 2px solid var(--crimson-werewolf);
+  padding-left: 6px;
+}
+
+.wolf-channel-tag {
+  color: var(--crimson-werewolf);
+  font-weight: 700;
+}
+
+.dead-msg {
+  opacity: 0.6;
+}
+
+.system-msg-banner {
+  background: rgba(212, 175, 55, 0.12);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  padding: 6px 10px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--gold-primary);
+}
+
+.quick-phrases-bar {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+  overflow-x: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.phrase-pill {
+  background: rgba(35, 27, 43, 0.7);
+  border: 1px solid var(--bg-panel-border);
+  color: var(--text-muted);
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+
+.phrase-pill:hover {
+  color: var(--gold-primary);
+  border-color: var(--gold-primary);
+}
+
+.chat-input-area {
+  display: flex;
+  padding: 8px 10px;
+  gap: 8px;
+  border-top: 1px solid var(--bg-panel-border);
+}
+
+.chat-input {
+  flex: 1;
+  background: rgba(10, 8, 14, 0.8);
+  border: 1px solid var(--bg-panel-border);
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--text-main);
+  font-size: 12px;
+  outline: none;
+}
+
+.chat-input:focus {
+  border-color: var(--gold-primary);
+}
+
+.chat-send-btn {
+  background: var(--gold-primary);
+  border: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  color: #1a1520;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+/* =========================================================
+   LOBBY MANAGEMENT SCREEN
+   ========================================================= */
+.lobby-container {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(20, 15, 28, 0.95) 0%, rgba(8, 6, 12, 0.98) 100%);
+}
+
+.lobby-card {
+  width: 580px;
+  max-width: 90vw;
+  background: var(--bg-panel);
+  border: 2px solid var(--bg-panel-border);
+  border-radius: 12px;
+  box-shadow: 0 15px 60px rgba(0, 0, 0, 0.9);
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  position: relative;
+}
+
+.lobby-header {
+  text-align: center;
+}
+
+.agrou-logo-crest {
+  font-size: 48px;
+  margin-bottom: 6px;
+  animation: flameFlicker 3s infinite ease-in-out;
+}
+
+.lobby-title {
+  font-family: var(--font-title);
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: var(--gold-primary);
+  text-shadow: 0 0 16px var(--gold-glow);
+}
+
+.lobby-tagline {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.input-group label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+}
+
+.agrou-input {
+  background: rgba(15, 12, 20, 0.85);
+  border: 1.5px solid var(--bg-panel-border);
+  border-radius: 6px;
+  padding: 10px 14px;
+  color: var(--text-main);
+  font-size: 14px;
+  outline: none;
+  transition: all 0.2s;
+}
+
+.agrou-input:focus {
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 10px var(--gold-glow);
+}
+
+.auth-buttons-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.join-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+
+.join-divider::before, .join-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid var(--bg-panel-border);
+}
+
+.join-divider span {
+  padding: 0 10px;
+}
+
+.join-room-group {
+  display: flex;
+  gap: 8px;
+}
+
+.code-input {
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+/* Room Section */
+.room-info-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: rgba(28, 20, 36, 0.7);
+  border: 1px solid var(--bg-panel-border);
+  border-radius: 6px;
+}
+
+.room-code-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.code-val {
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--amber-campfire);
+  letter-spacing: 2px;
+}
+
+.btn-copy-code {
+  background: none;
+  border: 1px solid var(--bg-panel-border);
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lobby-slots-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.section-subheading {
+  font-family: var(--font-title);
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  color: var(--gold-primary);
+}
+
+.lobby-players-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.lobby-slot-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(25, 18, 32, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
+}
+
+.slot-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  color: #fff;
+}
+
+.slot-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.slot-tag {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.lobby-controls-toolbar {
+  display: flex;
+  gap: 8px;
+}
+
+.role-preview-card {
+  background: rgba(18, 14, 22, 0.7);
+  border: 1px solid var(--bg-panel-border);
+  padding: 10px 14px;
+  border-radius: 6px;
+}
+
+.role-preview-title {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.roles-chips-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.role-chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(45, 34, 56, 0.6);
+  border: 1px solid var(--bg-panel-border);
+}
+
+.chip-wolf { border-color: var(--crimson-werewolf); color: #ff8888; }
+.chip-seer { border-color: var(--mystic-purple); color: #dfb2f4; }
+.chip-witch { border-color: var(--safe-green); color: #70e000; }
+
+/* Generic Agrou Button */
+.agrou-btn {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 1px;
+  padding: 10px 18px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.agrou-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #d4af37 0%, #aa8218 100%);
+  border: 1px solid #ffdf73;
+  color: #120d04;
+}
+
+.btn-primary:not(:disabled):hover {
+  box-shadow: 0 0 15px var(--gold-glow);
+  transform: translateY(-2px);
+}
+
+.btn-secondary {
+  background: rgba(40, 30, 50, 0.8);
+  border: 1.5px solid var(--bg-panel-border);
+  color: var(--text-main);
+}
+
+.btn-start-game {
+  flex: 2;
+  background: linear-gradient(180deg, #e76f51 0%, #c43818 100%);
+  border: 1.5px solid #ff9770;
+  color: #fff;
+  font-size: 14px;
+}
+
+.btn-bot {
+  flex: 1;
+  background: rgba(30, 40, 55, 0.8);
+  border: 1.5px solid #457b9d;
+  color: #a8dadc;
+}
+
+.btn-bot-remove {
+  background: rgba(50, 20, 25, 0.8);
+  border: 1.5px solid #8b2635;
+  color: #ff9b9b;
+}
+
+/* =========================================================
+   ROLE ACTION DIALOGS (Modal Backdrops & Boxes)
+   ========================================================= */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(6, 4, 9, 0.85);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: modalFadeIn 0.3s ease-out;
+}
+
+.modal-backdrop.closing {
+  animation: modalFadeOut 0.3s ease-in forwards;
+}
+
+.fantasy-modal-box {
+  background: var(--bg-panel);
+  border: 2px solid var(--gold-primary);
+  border-radius: 12px;
+  box-shadow: 0 15px 50px rgba(0, 0, 0, 0.9), 0 0 30px var(--gold-glow);
+  padding: 24px;
+  width: 500px;
+  max-width: 90vw;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: relative;
+}
+
+.modal-header {
+  text-align: center;
+}
+
+.header-emblem {
+  font-size: 38px;
+  margin-bottom: 4px;
+}
+
+.modal-header h3 {
+  font-family: var(--font-title);
+  font-size: 20px;
+  color: var(--gold-primary);
+  letter-spacing: 2px;
+}
+
+.modal-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* Seer 3D Tarot Card Flip */
+.tarot-reveal-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.tarot-card-container {
+  width: 240px;
+  height: 360px;
+  perspective: 1000px;
+}
+
+.tarot-card {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 1.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.tarot-card.flipped {
+  transform: rotateY(180deg);
+}
+
+.tarot-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: 12px;
+  border: 2px solid var(--gold-primary);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tarot-front {
+  background: linear-gradient(135deg, #1b1226 0%, #291b3b 100%);
+}
+
+.tarot-back {
+  transform: rotateY(180deg);
+  background: linear-gradient(135deg, #221815 0%, #3a221b 100%);
+}
+
+.card-werewolf {
+  border-color: var(--crimson-werewolf);
+  box-shadow: 0 0 30px rgba(230, 57, 70, 0.6);
+}
+
+.card-inner-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.card-role-icon {
+  font-size: 54px;
+  margin-bottom: 10px;
+}
+
+.card-role-title {
+  font-family: var(--font-title);
+  font-size: 22px;
+  color: var(--gold-primary);
+}
+
+.card-werewolf .card-role-title {
+  color: var(--crimson-werewolf);
+}
+
+.card-team-badge {
+  font-size: 11px;
+  margin: 6px 0 12px 0;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.card-role-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+/* Witch Potions */
+.potions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.potion-card {
+  background: rgba(24, 18, 30, 0.8);
+  border: 1.5px solid var(--bg-panel-border);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.potion-flask {
+  width: 50px;
+  height: 60px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50% 50% 12px 12px;
+  position: relative;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.heal-liquid {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 65%;
+  background: linear-gradient(180deg, #52b788 0%, #2d6a4f 100%);
+  animation: liquidBob 2s infinite ease-in-out;
+}
+
+.poison-liquid {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 65%;
+  background: linear-gradient(180deg, #9d4edd 0%, #5a189a 100%);
+  animation: liquidBob 2.5s infinite ease-in-out;
+}
+
+.victim-alert {
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.alert-danger {
+  background: rgba(230, 57, 70, 0.15);
+  border: 1px solid var(--crimson-werewolf);
+  color: #ff9999;
+}
+
+.alert-safe {
+  background: rgba(42, 157, 143, 0.15);
+  border: 1px solid var(--safe-green);
+  color: #70e000;
+}
+
+/* Werewolf Vote Cards */
+.werewolf-box {
+  border-color: var(--crimson-werewolf);
+  box-shadow: 0 0 35px rgba(230, 57, 70, 0.5);
+}
+
+.prey-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.prey-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: rgba(40, 16, 20, 0.6);
+  border: 1.5px solid rgba(230, 57, 70, 0.3);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.prey-card:hover {
+  background: rgba(70, 20, 26, 0.8);
+  border-color: var(--crimson-werewolf);
+}
+
+.prey-card.selected {
+  border-color: var(--crimson-werewolf);
+  box-shadow: 0 0 15px rgba(230, 57, 70, 0.8);
+}
+
+.btn-wolf-kill {
+  background: linear-gradient(180deg, #e63946 0%, #8b101b 100%);
+  border: 1px solid #ff7582;
+  color: #fff;
+  width: 100%;
+}
+
+/* Targets Picker Grid */
+.targets-picker-grid,
+.guard-targets-grid,
+.hunter-targets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.target-pick-card,
+.guard-pick-card,
+.hunter-pick-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: rgba(30, 24, 38, 0.7);
+  border: 1.5px solid var(--bg-panel-border);
+  border-radius: 6px;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.target-pick-card.selected,
+.guard-pick-card.selected,
+.hunter-pick-card.selected {
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 12px var(--gold-glow);
+}
+
+/* =========================================================
+   VICTORY SCREEN
+   ========================================================= */
+.victory-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(16, 12, 22, 0.95) 0%, rgba(5, 4, 8, 0.98) 100%);
+}
+
+.victory-content-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 650px;
+  max-width: 90vw;
+  background: var(--bg-panel);
+  border: 2px solid var(--gold-primary);
+  border-radius: 12px;
+  padding: 30px;
+  box-shadow: 0 20px 80px rgba(0, 0, 0, 0.9);
+  gap: 16px;
+}
+
+.victory-banner-emblem {
+  font-size: 64px;
+}
+
+.victory-headline {
+  font-family: var(--font-title);
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: var(--gold-primary);
+}
+
+.win-werewolf .victory-headline {
+  color: var(--crimson-werewolf);
+  text-shadow: 0 0 20px rgba(230, 57, 70, 0.8);
+}
+
+.roster-reveal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.roster-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: rgba(25, 20, 32, 0.8);
+  border: 1px solid var(--bg-panel-border);
+  border-radius: 6px;
+}
+
+.roster-card.card-wolf {
+  border-color: var(--crimson-werewolf);
+}
+
+.roster-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: #fff;
+}
+
+.roster-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.roster-role {
+  font-size: 11px;
+  color: var(--gold-primary);
+}
+
+/* =========================================================
+   TOAST FLOATER
+   ========================================================= */
+.toast-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.agrou-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(20, 16, 26, 0.95);
+  border: 1px solid var(--gold-primary);
+  padding: 10px 16px;
+  border-radius: 6px;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.8);
+  font-size: 13px;
+  animation: toastSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: auto;
+}
+
+.agrou-toast.fade-out {
+  animation: toastFadeOut 0.3s ease-in forwards;
+}
+
+.toast-warning { border-color: var(--amber-campfire); }
+.toast-danger { border-color: var(--crimson-werewolf); }

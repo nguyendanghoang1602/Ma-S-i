@@ -1,0 +1,30 @@
+{
+  "name": "agrou-werewolf-server",
+  "version": "1.0.0",
+  "description": "Agrou-inspired 3D Werewolf Backend Game Engine & Socket.IO Server",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "test": "node --test tests/**/*.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "keywords": [
+    "werewolf",
+    "agrou",
+    "game-engine",
+    "socket.io",
+    "express",
+    "bot-ai"
+  ],
+  "author": "Antigravity Team",
+  "license": "MIT",
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

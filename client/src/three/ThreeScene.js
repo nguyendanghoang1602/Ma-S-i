@@ -1,0 +1,470 @@
+/**
+ * ThreeScene.js - Main controller class for the 3D Agrou-inspired campfire experience.
+ * Manages Three.js rendering, environment, animated campfire, low-poly player avatars,
+ * day/night lighting transitions, voting trajectories, camera controls, and raycasting.
+ */
+
+import * as THREE_MODULE from 'three';
+import { Campfire } from './Campfire.js';
+import { Environment } from './Environment.js';
+import { PlayerAvatar } from './PlayerAvatar.js';
+import { VoteEffects } from './VoteEffects.js';
+import { CameraController } from './CameraController.js';
+
+const THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : THREE_MODULE;
+
+export class ThreeScene {
+  /**
+   * @param {HTMLElement|string} container - DOM element or CSS selector
+   * @param {Object} [options]
+   */
+  constructor(container, options = {}) {
+    this.options = {
+      antialias: true,
+      shadows: true,
+      timeOfDay: 'night',
+      autoResize: true,
+      ...options
+    };
+
+    this.container = (typeof container === 'string' && typeof document !== 'undefined')
+      ? document.querySelector(container)
+      : container;
+
+    this.scene = null;
+    this.camera = null;
+    this.renderer = null;
+    this.controls = null;
+
+    this.environment = null;
+    this.campfire = null;
+    this.voteEffects = null;
+    this.avatars = new Map(); // playerId -> PlayerAvatar
+
+    this.playerClickCallbacks = [];
+    this.clock = new THREE.Clock();
+    this.animationFrameId = null;
+    this.isDestroyed = false;
+
+    // Raycasting for player interaction
+    this.raycaster = new THREE.Raycaster();
+    this.mouse = new THREE.Vector2();
+
+    if (this.container) {
+      this.init(this.container);
+    }
+  }
+
+  /**
+   * Initialize Three.js scene, camera, renderer, systems, and event listeners.
+   */
+  init(container = this.container) {
+    if (!container) {
+      throw new Error('ThreeScene: container element is required');
+    }
+    this.container = container;
+
+    const width = container.clientWidth || window.innerWidth || 800;
+    const height = container.clientHeight || window.innerHeight || 600;
+
+    // 1. Scene
+    this.scene = new THREE.Scene();
+
+    // 2. Camera
+    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 300);
+    this.camera.position.set(0, 7.5, 13.5);
+
+    // 3. WebGL Renderer
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: this.options.antialias,
+      powerPreference: 'high-performance'
+    });
+    this.renderer.setSize(width, height);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    if (this.options.shadows) {
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+
+    // Color management and cinematic tone mapping
+    if (this.renderer.outputColorSpace !== undefined) {
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    } else if (this.renderer.outputEncoding !== undefined) {
+      this.renderer.outputEncoding = 3001; // sRGBEncoding
+    }
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+
+    // Clear container and append canvas
+    this.container.innerHTML = '';
+    this.container.appendChild(this.renderer.domElement);
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+
+    // 4. Sub-systems
+    this.environment = new Environment(this.scene);
+    this.campfire = new Campfire(this.scene);
+    this.voteEffects = new VoteEffects(this.scene);
+    this.controls = new CameraController(this.camera, this.renderer.domElement);
+
+    // 5. Initial Time of Day
+    if (this.options.timeOfDay) {
+      this.setTimeOfDay(this.options.timeOfDay, 0.1);
+    }
+
+    // 6. Event Listeners
+    this.bindEvents();
+
+    // 7. Start Render Loop
+    this.clock.start();
+    this.animate();
+
+    return this;
+  }
+
+  bindEvents() {
+    this.onWindowResize = this.onResize.bind(this);
+    if (this.options.autoResize) {
+      window.addEventListener('resize', this.onWindowResize);
+    }
+
+    this.onCanvasClick = this.handleCanvasClick.bind(this);
+    this.renderer.domElement.addEventListener('click', this.onCanvasClick);
+  }
+
+  handleCanvasClick(event) {
+    if (this.isDestroyed || !this.container) return;
+
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+
+    // Collect all avatar hitboxes
+    const hitboxes = [];
+    for (const avatar of this.avatars.values()) {
+      if (avatar.hitboxMesh) {
+        hitboxes.push(avatar.hitboxMesh);
+      }
+    }
+
+    const intersects = this.raycaster.intersectObjects(hitboxes, false);
+    if (intersects.length > 0) {
+      const clickedHitbox = intersects[0].object;
+      const playerId = clickedHitbox.userData ? clickedHitbox.userData.playerId : null;
+      if (playerId) {
+        const avatar = this.avatars.get(playerId);
+        const playerData = avatar ? avatar.player : { id: playerId };
+        this.triggerPlayerClick(playerId, playerData);
+      }
+    }
+  }
+
+  triggerPlayerClick(playerId, playerData) {
+    for (const cb of this.playerClickCallbacks) {
+      try {
+        cb(playerId, playerData);
+      } catch (err) {
+        console.error('ThreeScene onPlayerClick callback error:', err);
+      }
+    }
+  }
+
+  /**
+   * Register click listener for player avatars in the 3D scene.
+   * @param {Function} callback (playerId, playerData) => void
+   */
+  onPlayerClick(callback) {
+    if (typeof callback === 'function') {
+      this.playerClickCallbacks.push(callback);
+    }
+  }
+
+  /**
+   * Syncs the scene player avatars with an updated players array from server state.
+   * @param {Array<Object>} players - List of player objects
+   */
+  updatePlayers(players) {
+    if (!Array.isArray(players)) return;
+
+    const currentIds = new Set(players.map(p => p.id));
+
+    // 1. Remove disconnected / missing players
+    for (const [id, avatar] of this.avatars.entries()) {
+      if (!currentIds.has(id)) {
+        this.environment.releaseSeat(id);
+        avatar.destroy();
+        this.avatars.delete(id);
+      }
+    }
+
+    // 2. Add new players or update existing
+    players.forEach((p, idx) => {
+      let avatar = this.avatars.get(p.id);
+
+      if (!avatar) {
+        // Assign circular wooden seat
+        const seat = this.environment.assignSeat(p.id, p.seatIndex !== undefined ? p.seatIndex : idx);
+        avatar = new PlayerAvatar(p, seat, this.scene);
+        this.avatars.set(p.id, avatar);
+      } else {
+        avatar.updateData(p);
+      }
+    });
+  }
+
+  /**
+   * Smoothly transitions the sky, lighting, and fog between presets.
+   * @param {string|number} time - 'night' | 'day' | 'dawn' | 'dusk' or 0..1
+   * @param {number} [durationMs=2000] - Transition duration in milliseconds
+   */
+  setTimeOfDay(time, durationMs = 2000) {
+    if (!this.environment) return;
+    const durationSec = durationMs / 1000;
+    this.environment.setTimeOfDay(time, durationSec);
+
+    // Sync campfire light intensity
+    const fireMult = this.environment.getFireIntensityMultiplier();
+    if (this.campfire) {
+      this.campfire.setIntensityMultiplier(fireMult);
+    }
+  }
+
+  /**
+   * Highlights a player with a glowing magical rune circle on their seat.
+   * @param {string} playerId
+   * @param {number|string} [color=0xffe066]
+   * @param {number} [durationMs=3000]
+   */
+  highlightPlayer(playerId, color = 0xffe066, durationMs = 3000) {
+    const avatar = this.avatars.get(playerId);
+    if (avatar) {
+      let c = color;
+      if (typeof color === 'string') {
+        c = parseInt(color.replace('#', '0x'), 16);
+      }
+      avatar.highlight(c, durationMs / 1000);
+    }
+  }
+
+  /**
+   * Applies the vote map from server state { [voterId]: targetId }.
+   * Spawns vote arrows for newly cast votes.
+   * @param {Object} votesMap - Map of voterId to targetId
+   */
+  applyVotes(votesMap) {
+    if (!votesMap || typeof votesMap !== 'object') return;
+    for (const [voterId, targetId] of Object.entries(votesMap)) {
+      if (targetId) {
+        this.playVoteAnimation(voterId, targetId);
+      }
+    }
+  }
+
+  /**
+   * Helper that maps game phase to lighting time-of-day and scene state.
+   * @param {string} phase - PHASES enum string
+   */
+  onPhaseChange(phase) {
+    const nightPhases = ['NIGHT_START', 'CUPID', 'GUARD', 'SEER', 'WEREWOLF', 'WITCH'];
+    if (nightPhases.includes(phase)) {
+      this.setTimeOfDay('night', 2500);
+      this.clearVotes();
+    } else if (phase === 'DAY_ANNOUNCEMENT') {
+      this.setTimeOfDay('dawn', 3000);
+      this.clearVotes();
+    } else if (phase === 'DISCUSSION') {
+      this.setTimeOfDay('day', 2000);
+      this.clearVotes();
+    } else if (phase === 'VOTING') {
+      this.setTimeOfDay('day', 1500);
+    } else if (phase === 'EXECUTION') {
+      this.setTimeOfDay('dusk', 2000);
+    } else if (phase === 'GAME_OVER') {
+      this.setTimeOfDay('dusk', 2500);
+    }
+  }
+
+  /**
+   * Plays a dramatic ballistic 3D voting arrow flight from voter to target.
+   * @param {string} voterId
+   * @param {string} targetId
+   * @param {number|string} [arrowColor=0xff3b30]
+   */
+  playVoteAnimation(voterId, targetId, arrowColor = 0xff3b30) {
+    const voterAvatar = this.avatars.get(voterId);
+    const targetAvatar = this.avatars.get(targetId);
+
+    if (voterAvatar && targetAvatar && this.voteEffects) {
+      let col = arrowColor;
+      if (typeof arrowColor === 'string') {
+        col = parseInt(arrowColor.replace('#', '0x'), 16);
+      }
+      this.voteEffects.playVoteAnimation(
+        voterAvatar.group.position,
+        targetAvatar.group.position,
+        voterId,
+        targetId,
+        col
+      );
+    }
+  }
+
+  /**
+   * Clears all in-flight and hovering vote arrows and impact ripples.
+   */
+  clearVotes() {
+    if (this.voteEffects) {
+      this.voteEffects.clearVotes();
+    }
+  }
+
+  /**
+   * Sets whether a player has an active speaking indicator (soundwave aura).
+   * @param {string} playerId
+   * @param {boolean} isSpeaking
+   */
+  setSpeaking(playerId, isSpeaking) {
+    const avatar = this.avatars.get(playerId);
+    if (avatar) {
+      avatar.setSpeaking(isSpeaking);
+    }
+  }
+
+  /**
+   * Smoothly glides the camera into a cinematic focus on a specific player.
+   * @param {string} playerId
+   * @param {number} [durationMs=1400]
+   */
+  focusCameraOn(playerId, durationMs = 1400) {
+    const avatar = this.avatars.get(playerId);
+    if (avatar && this.controls) {
+      this.controls.focusOn(avatar.group.position, null, durationMs / 1000);
+    }
+  }
+
+  /**
+   * Smoothly glides the camera back to the atmospheric campfire overview.
+   * @param {number} [durationMs=1600]
+   */
+  resetCamera(durationMs = 1600) {
+    if (this.controls) {
+      this.controls.resetOverview(durationMs / 1000);
+    }
+  }
+
+  /**
+   * Handles container resize.
+   */
+  onResize() {
+    if (!this.container || !this.renderer || !this.camera) return;
+
+    const width = this.container.clientWidth || window.innerWidth;
+    const height = this.container.clientHeight || window.innerHeight;
+
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+
+    this.renderer.setSize(width, height);
+  }
+
+  /**
+   * Main animation and render loop.
+   */
+  animate() {
+    if (this.isDestroyed) return;
+
+    this.animationFrameId = requestAnimationFrame(this.animate.bind(this));
+
+    const delta = Math.min(this.clock.getDelta(), 0.1);
+    const elapsed = this.clock.getElapsedTime();
+
+    // 1. Update Camera controls
+    if (this.controls) {
+      this.controls.update(delta);
+    }
+
+    // 2. Update Environment & dynamic day/night transitions
+    if (this.environment) {
+      this.environment.update(delta, elapsed);
+    }
+
+    // 3. Update Campfire flames, flicker, sparks, smoke
+    if (this.campfire) {
+      const fireMult = this.environment ? this.environment.getFireIntensityMultiplier() : 1.0;
+      this.campfire.update(delta, elapsed, fireMult);
+    }
+
+    // 4. Update Player Avatars
+    for (const avatar of this.avatars.values()) {
+      avatar.update(delta, elapsed, this.camera);
+    }
+
+    // 5. Update 3D Voting Arrows and impact particles
+    if (this.voteEffects) {
+      this.voteEffects.update(delta, elapsed);
+    }
+
+    // 6. Render Scene
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Clean up all geometries, textures, listeners, and cancel animation loop.
+   */
+  destroy() {
+    this.isDestroyed = true;
+
+    if (this.animationFrameId) {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+
+    if (this.options.autoResize) {
+      window.removeEventListener('resize', this.onWindowResize);
+    }
+
+    if (this.renderer && this.renderer.domElement) {
+      this.renderer.domElement.removeEventListener('click', this.onCanvasClick);
+    }
+
+    if (this.controls) {
+      this.controls.destroy();
+      this.controls = null;
+    }
+
+    for (const avatar of this.avatars.values()) {
+      avatar.destroy();
+    }
+    this.avatars.clear();
+
+    if (this.campfire) {
+      this.campfire.destroy();
+      this.campfire = null;
+    }
+
+    if (this.environment) {
+      this.environment.destroy();
+      this.environment = null;
+    }
+
+    if (this.voteEffects) {
+      this.voteEffects.destroy();
+      this.voteEffects = null;
+    }
+
+    if (this.renderer) {
+      this.renderer.dispose();
+      if (this.renderer.domElement && this.renderer.domElement.parentNode) {
+        this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+      }
+      this.renderer = null;
+    }
+
+    this.scene = null;
+    this.camera = null;
+  }
+}

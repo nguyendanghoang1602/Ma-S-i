@@ -1,0 +1,19 @@
+{
+  "name": "agrou-werewolf-game",
+  "version": "1.0.0",
+  "description": "Agrou 3D Werewolf Game - Server and Client",
+  "scripts": {
+    "start": "node server/index.js",
+    "server": "npm --prefix server start",
+    "server:dev": "npm --prefix server run dev",
+    "test": "node tests/run-all-tests.js",
+    "test:unit": "node --test tests/unit/**/*.test.js",
+    "test:integration": "node --test tests/integration/**/*.test.js",
+    "test:client": "node --test tests/client/**/*.test.js",
+    "test:server": "node --test server/tests/server.test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}
