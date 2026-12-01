@@ -41,13 +41,23 @@ app.use(express.static(clientBuildPath));
 app.use(express.static(clientStaticPath));
 app.use('/node_modules', express.static(path.join(__dirname, '../node_modules')));
 
+let activePublicUrl = null;
+
 // REST API Endpoints
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     uptime: process.uptime(),
     timestamp: Date.now(),
-    activeRooms: roomManager.rooms.size
+    activeRooms: roomManager.rooms.size,
+    publicUrl: activePublicUrl
+  });
+});
+
+app.get('/api/public-url', (req, res) => {
+  res.json({
+    localUrl: `http://localhost:${PORT}`,
+    publicUrl: activePublicUrl
   });
 });
 
@@ -143,6 +153,7 @@ if (require.main === module) {
         : cf.Tunnel.quick(localUrl);
 
       activeTunnel.on('url', (publicUrl) => {
+        activePublicUrl = publicUrl;
         console.log('====================================================');
         console.log('🌍 LINK CÔNG KHAI (Click để chơi / Gửi cho bạn bè):');
         console.log(`👉 ${publicUrl}`);
@@ -157,10 +168,27 @@ if (require.main === module) {
     }
   };
 
-  server.on('error', (err) => {
+  server.on('error', async (err) => {
     if (err.code === 'EADDRINUSE') {
-      console.log(`✅ Máy chủ Lũ Sói Gian Ác đang chạy sẵn tại: ${localUrl}`);
-      openBrowser(localUrl);
+      let existingPublicUrl = null;
+      try {
+        const res = await fetch(`${localUrl}/api/health`);
+        if (res.ok) {
+          const data = await res.json();
+          existingPublicUrl = data.publicUrl || null;
+        }
+      } catch (_) {}
+
+      console.log('\n====================================================');
+      console.log('✅ Máy chủ Lũ Sói Gian Ác đang chạy sẵn!');
+      console.log(`🌐 Link chơi trên máy : ${localUrl}`);
+      if (existingPublicUrl) {
+        console.log(`👉 Link công khai     : ${existingPublicUrl}`);
+      } else {
+        console.log('ℹ️ Nếu bạn muốn Terminal này tự tạo link công khai mới, hãy tắt server đang chạy ngầm trước.');
+      }
+      console.log('====================================================\n');
+      openBrowser(existingPublicUrl || localUrl);
       process.exit(0);
     }
     throw err;
