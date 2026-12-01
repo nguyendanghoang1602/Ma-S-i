@@ -14,6 +14,7 @@ const { setupSocketHandlers } = require('./src/socket/socketHandler');
 const { ROLE_DEFINITIONS } = require('./src/game/RoleSystem');
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 
 // Enable CORS and JSON
@@ -148,16 +149,50 @@ if (require.main === module) {
         await cf.install(cf.bin);
       }
       const token = process.env.CLOUDFLARE_TUNNEL_TOKEN;
+      // Always target 127.0.0.1 explicitly on Windows so cloudflared doesn't hit IPv6 ::1 connection refused
+      const localIpv4Url = `http://127.0.0.1:${PORT}`;
       activeTunnel = token
         ? cf.Tunnel.withToken(token)
-        : cf.Tunnel.quick(localUrl);
+        : cf.Tunnel.quick(localIpv4Url);
+
+      let pendingPublicUrl = null;
+      let isTunnelConnected = false;
+      let verified = false;
+
+      const verifyAndAnnounce = async () => {
+        if (!pendingPublicUrl || !isTunnelConnected || verified) return;
+        verified = true;
+        for (let attempt = 1; attempt <= 8; attempt++) {
+          await new Promise(r => setTimeout(r, attempt === 1 ? 1200 : 1500));
+          try {
+            const resp = await fetch(`${pendingPublicUrl}/api/health`);
+            if (resp.ok) {
+              activePublicUrl = pendingPublicUrl;
+              console.log('====================================================');
+              console.log('✅ LINK CÔNG KHAI ĐÃ SẴN SÀNG (Click để chơi / Gửi bạn bè):');
+              console.log(`👉 ${pendingPublicUrl}`);
+              console.log('====================================================\n');
+              return;
+            }
+          } catch (_) {}
+        }
+        // Fallback print even if local DNS lags behind remote visitors
+        activePublicUrl = pendingPublicUrl;
+        console.log('====================================================');
+        console.log('🌍 LINK CÔNG KHAI (Gửi cho bạn bè hoặc thử mở lại sau 5s):');
+        console.log(`👉 ${pendingPublicUrl}`);
+        console.log('⚠️ Nếu máy bạn không mở được link này do DNS nhà mạng, bạn vẫn chơi bằng http://localhost:3000 còn bạn bè mở link trên.');
+        console.log('====================================================\n');
+      };
 
       activeTunnel.on('url', (publicUrl) => {
-        activePublicUrl = publicUrl;
-        console.log('====================================================');
-        console.log('🌍 LINK CÔNG KHAI (Click để chơi / Gửi cho bạn bè):');
-        console.log(`👉 ${publicUrl}`);
-        console.log('====================================================\n');
+        pendingPublicUrl = publicUrl;
+        verifyAndAnnounce();
+      });
+
+      activeTunnel.on('connected', () => {
+        isTunnelConnected = true;
+        verifyAndAnnounce();
       });
 
       activeTunnel.on('error', (err) => {
