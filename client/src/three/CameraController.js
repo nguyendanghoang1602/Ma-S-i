@@ -1,7 +1,8 @@
 /**
- * CameraController.js - Smooth orbital camera controls tailored for Agrou campfire scene.
- * Supports mouse drag, touch swipe/pinch zoom, smooth damping, cinematic focus transitions,
- * and idle drift.
+ * CameraController.js - Agrou First-Person Seated POV Camera Controller.
+ * Anchors each player to their own seat around the campfire looking across the fire
+ * at the other players. Eliminates orbital spinning; allows natural bounded head-look
+ * (drag/touch) and slight lean-in zoom, plus smooth gaze focus on speakers/accused.
  */
 
 import * as THREE_MODULE from 'three';
@@ -12,41 +13,122 @@ export class CameraController {
     this.camera = camera;
     this.domElement = domElement;
 
-    // Spherical coordinates
-    this.radius = 13.8;
-    this.targetRadius = 13.8;
-    this.minRadius = 6.0;
-    this.maxRadius = 26.0;
+    // Mode: 'seat' (first-person seated POV) or 'lobby' (fixed scenic campfire view)
+    this.mode = 'lobby';
+    this.enableIdleDrift = false; // Never spin like a top!
 
-    this.theta = 0.6; // Azimuthal
-    this.targetTheta = 0.6;
+    // Seat anchor state
+    this.seatPosition = new THREE.Vector3(0, 0.74, 5.4);
+    this.campfireCenter = new THREE.Vector3(0, 0.92, 0);
 
-    this.phi = Math.PI / 4.8; // Polar
-    this.targetPhi = Math.PI / 4.8;
-    this.minPhi = 0.15;
-    this.maxPhi = Math.PI / 2.3;
+    // Base eye position & base forward look direction (from seat toward campfire)
+    this.eyePos = new THREE.Vector3(0, 1.85, 5.15);
+    this.baseYaw = 0;
+    this.basePitch = -0.06;
 
-    // LookAt center target
-    this.target = new THREE.Vector3(0, 0.8, 0);
-    this.currentTarget = new THREE.Vector3(0, 0.8, 0);
+    // Bounded head-look offsets (relative to baseYaw / basePitch)
+    this.yawOffset = 0;
+    this.targetYawOffset = 0;
+    this.maxYawOffset = 1.18; // ~68 degrees left/right to scan the whole circle
 
-    // Interaction flags
+    this.pitchOffset = 0;
+    this.targetPitchOffset = 0;
+    this.minPitchOffset = -0.35;
+    this.maxPitchOffset = 0.42;
+
+    // Subtle lean-in / FOV zoom
+    this.baseFov = 54;
+    this.fov = 54;
+    this.targetFov = 54;
+    this.minFov = 34;
+    this.maxFov = 64;
+
+    // Lobby fixed scenic pose (no spinning)
+    this.lobbyPos = new THREE.Vector3(0, 3.8, 9.6);
+    this.lobbyLookAt = new THREE.Vector3(0, 0.9, 0);
+
+    // Interaction state
     this.isDragging = false;
     this.previousMousePosition = { x: 0, y: 0 };
-    this.damping = 0.08;
-    this.enableIdleDrift = true;
+    this.damping = 0.12;
     this.lastInteractionTime = 0;
 
-    // Focus transition
+    // Smooth look/focus transition
     this.isTransitioning = false;
     this.transitionProgress = 1.0;
-    this.transitionDuration = 1.5;
-    this.fromCamPos = new THREE.Vector3();
-    this.toCamPos = new THREE.Vector3();
-    this.fromTarget = new THREE.Vector3();
-    this.toTarget = new THREE.Vector3();
+    this.transitionDuration = 0.8;
+    this.fromYawOffset = 0;
+    this.toYawOffset = 0;
+    this.fromPitchOffset = 0;
+    this.toPitchOffset = 0;
+
+    this.currentTarget = new THREE.Vector3(0, 0.92, 0);
 
     this.bindEvents();
+    this.updateCameraPosition(true);
+  }
+
+  /**
+   * Anchor the camera to a specific player's seat around the campfire.
+   * Each player gets their own fixed first-person perspective looking across the fire.
+   * @param {THREE.Vector3} seatPos - The player's seat world position
+   * @param {THREE.Vector3} [lookAtCenter] - Campfire center target
+   * @param {boolean} [instant=false]
+   */
+  setSeatAnchor(seatPos, lookAtCenter = null, instant = false) {
+    if (!seatPos) return;
+    this.mode = 'seat';
+    this.seatPosition.copy(seatPos);
+    if (lookAtCenter) {
+      this.campfireCenter.copy(lookAtCenter);
+    }
+
+    // Compute inward direction from seat toward campfire center
+    const toFire = new THREE.Vector3(
+      this.campfireCenter.x - seatPos.x,
+      0,
+      this.campfireCenter.z - seatPos.z
+    );
+    const dist = toFire.length() || 1;
+    toFire.divideScalar(dist);
+
+    // Eye position sits right at seated head height, nudged slightly forward
+    // so your own log/cloak never clips the near plane
+    this.eyePos.set(
+      seatPos.x + toFire.x * 0.35,
+      seatPos.y + 0.88,
+      seatPos.z + toFire.z * 0.35
+    );
+
+    // Base yaw facing directly across the fire
+    this.baseYaw = Math.atan2(-toFire.x, -toFire.z);
+    // Slight downward tilt to keep campfire + all opposite players framed comfortably
+    const dy = this.campfireCenter.y - this.eyePos.y;
+    this.basePitch = Math.atan2(dy, dist - 0.35);
+
+    if (instant) {
+      this.yawOffset = 0;
+      this.targetYawOffset = 0;
+      this.pitchOffset = 0;
+      this.targetPitchOffset = 0;
+      this.fov = this.baseFov;
+      this.targetFov = this.baseFov;
+      this.isTransitioning = false;
+      this.updateCameraPosition(true);
+    }
+  }
+
+  /**
+   * Return to fixed scenic lobby view when not seated in a match.
+   */
+  setLobbyView() {
+    this.mode = 'lobby';
+    this.yawOffset = 0;
+    this.targetYawOffset = 0;
+    this.pitchOffset = 0;
+    this.targetPitchOffset = 0;
+    this.targetFov = 48;
+    this.isTransitioning = false;
     this.updateCameraPosition(true);
   }
 
@@ -88,10 +170,16 @@ export class CameraController {
     const deltaX = e.clientX - this.previousMousePosition.x;
     const deltaY = e.clientY - this.previousMousePosition.y;
 
-    this.targetTheta -= deltaX * 0.005;
-    this.targetPhi += deltaY * 0.004;
-
-    this.targetPhi = Math.max(this.minPhi, Math.min(this.maxPhi, this.targetPhi));
+    // Look left/right and up/down naturally within bounded seat limits
+    const yawLimit = this.mode === 'seat' ? this.maxYawOffset : 0.65;
+    this.targetYawOffset = Math.max(
+      -yawLimit,
+      Math.min(yawLimit, this.targetYawOffset + deltaX * 0.0042)
+    );
+    this.targetPitchOffset = Math.max(
+      this.minPitchOffset,
+      Math.min(this.maxPitchOffset, this.targetPitchOffset - deltaY * 0.0032)
+    );
 
     this.previousMousePosition = { x: e.clientX, y: e.clientY };
     this.lastInteractionTime = performance.now();
@@ -102,8 +190,11 @@ export class CameraController {
   }
 
   handleWheel(e) {
-    this.targetRadius += e.deltaY * 0.012;
-    this.targetRadius = Math.max(this.minRadius, Math.min(this.maxRadius, this.targetRadius));
+    // Lean in / zoom via FOV without leaving your seat!
+    this.targetFov = Math.max(
+      this.minFov,
+      Math.min(this.maxFov, this.targetFov + e.deltaY * 0.025)
+    );
     this.lastInteractionTime = performance.now();
     this.isTransitioning = false;
   }
@@ -127,9 +218,15 @@ export class CameraController {
       const deltaX = e.touches[0].clientX - this.previousMousePosition.x;
       const deltaY = e.touches[0].clientY - this.previousMousePosition.y;
 
-      this.targetTheta -= deltaX * 0.006;
-      this.targetPhi += deltaY * 0.005;
-      this.targetPhi = Math.max(this.minPhi, Math.min(this.maxPhi, this.targetPhi));
+      const yawLimit = this.mode === 'seat' ? this.maxYawOffset : 0.65;
+      this.targetYawOffset = Math.max(
+        -yawLimit,
+        Math.min(yawLimit, this.targetYawOffset + deltaX * 0.005)
+      );
+      this.targetPitchOffset = Math.max(
+        this.minPitchOffset,
+        Math.min(this.maxPitchOffset, this.targetPitchOffset - deltaY * 0.004)
+      );
 
       this.previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
       this.lastInteractionTime = performance.now();
@@ -140,8 +237,10 @@ export class CameraController {
       );
       if (this.touchDistance) {
         const deltaDist = this.touchDistance - dist;
-        this.targetRadius += deltaDist * 0.03;
-        this.targetRadius = Math.max(this.minRadius, Math.min(this.maxRadius, this.targetRadius));
+        this.targetFov = Math.max(
+          this.minFov,
+          Math.min(this.maxFov, this.targetFov + deltaDist * 0.06)
+        );
       }
       this.touchDistance = dist;
     }
@@ -152,52 +251,71 @@ export class CameraController {
     this.touchDistance = null;
   }
 
-  focusOn(position, lookAt = null, durationSec = 1.2) {
-    this.isTransitioning = true;
-    this.transitionProgress = 0;
-    this.transitionDuration = Math.max(0.3, durationSec);
+  /**
+   * Smoothly turn your gaze from your own seat toward a target player across the fire.
+   * Never teleports your camera out of your seat!
+   */
+  focusOn(position, lookAt = null, durationSec = 0.8) {
+    if (!position) return;
 
-    this.fromCamPos.copy(this.camera.position);
-    this.fromTarget.copy(this.currentTarget);
+    const targetPoint = lookAt
+      ? lookAt.clone()
+      : position.clone().add(new THREE.Vector3(0, 0.72, 0));
 
-    if (lookAt) {
-      this.toTarget.copy(lookAt);
-    } else {
-      this.toTarget.copy(position).add(new THREE.Vector3(0, 0.4, 0));
+    const camOrigin = this.mode === 'seat' ? this.eyePos : this.lobbyPos;
+    const dir = targetPoint.clone().sub(camOrigin);
+    const horizDist = Math.hypot(dir.x, dir.z) || 1;
+
+    // Ignore if focusing on own seat (dist ~ 0)
+    if (horizDist < 1.0) {
+      this.resetOverview(durationSec);
+      return;
     }
 
-    // Camera offset slightly back and elevated from target
-    const offset = new THREE.Vector3(0, 1.8, 3.8);
-    this.toCamPos.copy(position).add(offset);
-  }
+    const desiredYaw = Math.atan2(-dir.x, -dir.z);
+    const desiredPitch = Math.atan2(dir.y, horizDist);
 
-  resetOverview(durationSec = 1.4) {
+    const baseYaw = this.mode === 'seat' ? this.baseYaw : 0;
+    const basePitch = this.mode === 'seat'
+      ? this.basePitch
+      : Math.atan2(this.lobbyLookAt.y - this.lobbyPos.y, Math.hypot(this.lobbyLookAt.x - this.lobbyPos.x, this.lobbyLookAt.z - this.lobbyPos.z));
+
+    // Normalize angle difference to [-PI, PI]
+    let diffYaw = desiredYaw - baseYaw;
+    while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+    while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+
+    const yawLimit = this.mode === 'seat' ? this.maxYawOffset : 0.75;
+    this.toYawOffset = Math.max(-yawLimit, Math.min(yawLimit, diffYaw));
+    this.toPitchOffset = Math.max(
+      this.minPitchOffset,
+      Math.min(this.maxPitchOffset, desiredPitch - basePitch)
+    );
+
+    this.fromYawOffset = this.yawOffset;
+    this.fromPitchOffset = this.pitchOffset;
     this.isTransitioning = true;
     this.transitionProgress = 0;
-    this.transitionDuration = Math.max(0.3, durationSec);
+    this.transitionDuration = Math.max(0.25, durationSec);
+    this.targetFov = 46; // Slight lean-in focus
+  }
 
-    this.fromCamPos.copy(this.camera.position);
-    this.fromTarget.copy(this.currentTarget);
-
-    this.targetRadius = 13.8;
-    this.targetPhi = Math.PI / 4.8;
-    this.toTarget.set(0, 0.8, 0);
-
-    // Compute spherical target position
-    const sinPhi = Math.sin(this.targetPhi);
-    const cosPhi = Math.cos(this.targetPhi);
-    const sinTheta = Math.sin(this.targetTheta);
-    const cosTheta = Math.cos(this.targetTheta);
-
-    this.toCamPos.set(
-      this.targetRadius * sinPhi * sinTheta,
-      this.targetRadius * cosPhi + 0.8,
-      this.targetRadius * sinPhi * cosTheta
-    );
+  /**
+   * Smoothly center gaze back onto the campfire across from your seat.
+   */
+  resetOverview(durationSec = 0.8) {
+    this.fromYawOffset = this.yawOffset;
+    this.fromPitchOffset = this.pitchOffset;
+    this.toYawOffset = 0;
+    this.toPitchOffset = 0;
+    this.isTransitioning = true;
+    this.transitionProgress = 0;
+    this.transitionDuration = Math.max(0.25, durationSec);
+    this.targetFov = this.mode === 'seat' ? this.baseFov : 48;
   }
 
   update(delta) {
-    // 1. Programmatic Transition
+    // 1. Programmatic Gaze Transition (still anchored in your seat!)
     if (this.isTransitioning) {
       this.transitionProgress += delta / this.transitionDuration;
       if (this.transitionProgress >= 1.0) {
@@ -206,45 +324,65 @@ export class CameraController {
       }
 
       const p = this.transitionProgress;
-      const ease = p * p * (3 - 2 * p); // smoothstep
+      const ease = p * p * (3 - 2 * p);
 
-      this.camera.position.lerpVectors(this.fromCamPos, this.toCamPos, ease);
-      this.currentTarget.lerpVectors(this.fromTarget, this.toTarget, ease);
-      this.camera.lookAt(this.currentTarget);
-      return;
+      this.yawOffset = THREE.MathUtils.lerp(this.fromYawOffset, this.toYawOffset, ease);
+      this.pitchOffset = THREE.MathUtils.lerp(this.fromPitchOffset, this.toPitchOffset, ease);
+      this.targetYawOffset = this.yawOffset;
+      this.targetPitchOffset = this.pitchOffset;
+    } else {
+      // 2. Smooth Damping to user's look angle (NO idle spinning!)
+      this.yawOffset += (this.targetYawOffset - this.yawOffset) * this.damping;
+      this.pitchOffset += (this.targetPitchOffset - this.pitchOffset) * this.damping;
     }
 
-    // 2. Idle Drift when inactive
-    const timeSinceInteraction = (performance.now() - this.lastInteractionTime) / 1000;
-    if (this.enableIdleDrift && !this.isDragging && timeSinceInteraction > 3.0) {
-      this.targetTheta += delta * 0.04;
+    // 3. Smooth FOV lean-in zoom
+    if (Math.abs(this.targetFov - this.fov) > 0.05) {
+      this.fov += (this.targetFov - this.fov) * this.damping;
+      if (this.camera && typeof this.camera.updateProjectionMatrix === 'function') {
+        this.camera.fov = this.fov;
+        this.camera.updateProjectionMatrix();
+      }
     }
-
-    // 3. Smooth Damping to target angles & radius
-    this.theta += (this.targetTheta - this.theta) * this.damping;
-    this.phi += (this.targetPhi - this.phi) * this.damping;
-    this.radius += (this.targetRadius - this.radius) * this.damping;
-    this.currentTarget.lerp(this.target, this.damping);
 
     this.updateCameraPosition(false);
   }
 
   updateCameraPosition(instant = false) {
-    const sinPhi = Math.sin(this.phi);
-    const cosPhi = Math.cos(this.phi);
-    const sinTheta = Math.sin(this.theta);
-    const cosTheta = Math.cos(this.theta);
+    if (!this.camera) return;
 
-    const x = this.radius * sinPhi * sinTheta + this.currentTarget.x;
-    const y = this.radius * cosPhi + this.currentTarget.y;
-    const z = this.radius * sinPhi * cosTheta + this.currentTarget.z;
+    if (this.mode === 'seat') {
+      this.camera.position.copy(this.eyePos);
+      const yaw = this.baseYaw + this.yawOffset;
+      const pitch = this.basePitch + this.pitchOffset;
 
-    if (instant) {
-      this.camera.position.set(x, y, z);
+      const cosPitch = Math.cos(pitch);
+      const lookDir = new THREE.Vector3(
+        -Math.sin(yaw) * cosPitch,
+        Math.sin(pitch),
+        -Math.cos(yaw) * cosPitch
+      );
+      this.currentTarget.copy(this.eyePos).add(lookDir.multiplyScalar(6.0));
+      this.camera.lookAt(this.currentTarget);
     } else {
-      this.camera.position.set(x, y, z);
+      // Fixed cozy scenic campfire view in lobby (no spinning!)
+      this.camera.position.copy(this.lobbyPos);
+      const baseDir = this.lobbyLookAt.clone().sub(this.lobbyPos);
+      const dist = baseDir.length() || 1;
+      const baseYaw = Math.atan2(-baseDir.x, -baseDir.z);
+      const basePitch = Math.atan2(baseDir.y, Math.hypot(baseDir.x, baseDir.z));
+
+      const yaw = baseYaw + this.yawOffset;
+      const pitch = basePitch + this.pitchOffset;
+      const cosPitch = Math.cos(pitch);
+      const lookDir = new THREE.Vector3(
+        -Math.sin(yaw) * cosPitch,
+        Math.sin(pitch),
+        -Math.cos(yaw) * cosPitch
+      );
+      this.currentTarget.copy(this.lobbyPos).add(lookDir.multiplyScalar(dist));
+      this.camera.lookAt(this.currentTarget);
     }
-    this.camera.lookAt(this.currentTarget);
   }
 
   destroy() {

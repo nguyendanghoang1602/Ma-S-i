@@ -130,6 +130,10 @@ class App {
       this.uiManager.setRoomCode(data.roomId || data.room?.id);
       this.uiManager.lobby.showRoomView(data.room);
       this.uiManager.showToast(`Phòng ${data.roomId} đã được tạo!`, 'info');
+      if (this.threeScene && data.room?.players) {
+        this.threeScene.updatePlayers(data.room.players);
+        this.threeScene.setLocalPlayer(this.localPlayer?.id || this.gameClient.localPlayerId);
+      }
     });
 
     this.gameClient.on('room:joined', (data) => {
@@ -140,6 +144,10 @@ class App {
       this.uiManager.setRoomCode(data.roomId || data.room?.id);
       this.uiManager.lobby.showRoomView(data.room);
       this.uiManager.showToast(`Đã tham gia phòng ${data.roomId}!`, 'info');
+      if (this.threeScene && data.room?.players) {
+        this.threeScene.updatePlayers(data.room.players);
+        this.threeScene.setLocalPlayer(this.localPlayer?.id || this.gameClient.localPlayerId);
+      }
     });
 
     this.gameClient.on('room:updated', (room) => {
@@ -151,6 +159,8 @@ class App {
 
       if (this.threeScene && room.players) {
         this.threeScene.updatePlayers(room.players);
+        const myId = this.gameClient.localPlayerId || this.localPlayer?.id;
+        if (myId) this.threeScene.setLocalPlayer(myId, this.localRole);
       }
     });
 
@@ -172,6 +182,8 @@ class App {
       this.uiManager.updatePlayers(players);
       if (this.threeScene) {
         this.threeScene.updatePlayers(players);
+        const myId = this.gameClient.localPlayerId || this.localPlayer?.id;
+        if (myId) this.threeScene.setLocalPlayer(myId, this.localRole);
       }
     });
 
@@ -182,6 +194,10 @@ class App {
         this.localPlayer.role = roleData.role;
       }
       this.uiManager.setRole(roleData.role);
+      if (this.threeScene) {
+        const myId = this.gameClient.localPlayerId || this.localPlayer?.id;
+        this.threeScene.setLocalPlayer(myId, roleData.role);
+      }
     });
 
     this.gameClient.on('game:privateUpdate', (data) => {
@@ -212,15 +228,17 @@ class App {
       this.gameState = state || this.gameState;
 
       // Update Phase Banner & Sound
-      this.uiManager.setPhase(phase, duration, message);
+      this.uiManager.setPhase(phase, duration, message, this.localRole);
 
-      // Update 3D Scene Day/Night
+      // Update 3D Scene Day/Night, Sleep Poses & Wolf Reveals
       if (this.threeScene) {
-        this.threeScene.onPhaseChange(phase);
         if (state && state.players) {
           this.threeScene.updatePlayers(state.players);
           this.uiManager.updatePlayers(state.players);
         }
+        const myId = this.gameClient.localPlayerId || this.localPlayer?.id;
+        if (myId) this.threeScene.setLocalPlayer(myId, this.localRole);
+        this.threeScene.onPhaseChange(phase, this.localRole);
       }
 
       // Check for Role Action Prompts

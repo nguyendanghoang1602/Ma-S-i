@@ -60,7 +60,10 @@ export class UIManager {
             </div>
           </div>
 
-          <!-- Sound & Settings Buttons -->
+          <!-- Sound, Camera & Fullscreen Buttons -->
+          <button class="hud-icon-btn" id="btn-reset-camera" title="Nhìn thẳng đống lửa (Cố định góc nhìn)">
+            🎯
+          </button>
           <button class="hud-icon-btn" id="btn-audio-toggle" title="Bật/Tắt âm thanh">
             🔊
           </button>
@@ -124,8 +127,18 @@ export class UIManager {
   }
 
   _bindHudBarEvents() {
+    const resetCamBtn = this.rootEl.querySelector('#btn-reset-camera');
     const audioBtn = this.rootEl.querySelector('#btn-audio-toggle');
     const fullBtn = this.rootEl.querySelector('#btn-fullscreen-toggle');
+
+    if (resetCamBtn) {
+      resetCamBtn.addEventListener('click', () => {
+        if (this.soundSynth) this.soundSynth.uiClick();
+        if (this.threeScene && this.threeScene.resetCamera) {
+          this.threeScene.resetCamera(600);
+        }
+      });
+    }
 
     audioBtn.addEventListener('click', () => {
       if (this.soundSynth) {
@@ -185,30 +198,29 @@ export class UIManager {
     }
   }
 
-  setPhase(phase, duration = 15, customSubtitle = null) {
+  setPhase(phase, duration = 15, customSubtitle = null, localRole = this.localPlayer?.role) {
     this.banner.setPhase(phase, duration, customSubtitle);
     this.chat.setPhase(phase);
 
-    // Coordinate with 3D scene time of day
-    if (this.threeScene && this.threeScene.setTimeOfDay) {
-      const isNight = [
-        'NIGHT_START', 'CUPID', 'GUARD', 'SEER', 'WEREWOLF', 'WITCH'
-      ].includes(phase);
-
-      if (phase === 'DAY_ANNOUNCEMENT') {
-        this.threeScene.setTimeOfDay('dawn');
-      } else if (isNight) {
-        this.threeScene.setTimeOfDay('night');
-      } else {
-        this.threeScene.setTimeOfDay('day');
-      }
-    }
-
-    // Toggle atmospheric vignette
+    // Toggle atmospheric Agrou eyelid/sleep vignette
     const vignette = this.rootEl.querySelector('#vignette-overlay');
     if (vignette) {
-      const isNight = ['NIGHT_START', 'WEREWOLF', 'SEER', 'WITCH', 'GUARD', 'CUPID'].includes(phase);
-      vignette.className = isNight ? 'vignette-overlay night-vignette' : 'vignette-overlay day-vignette';
+      const nightPhases = ['NIGHT_START', 'WEREWOLF', 'SEER', 'WITCH', 'GUARD', 'CUPID'];
+      const isNight = nightPhases.includes(phase);
+      const isMyTurn = (
+        (phase === 'WEREWOLF' && localRole === 'WEREWOLF') ||
+        (phase === 'SEER' && localRole === 'SEER') ||
+        (phase === 'WITCH' && localRole === 'WITCH') ||
+        (phase === 'GUARD' && localRole === 'GUARD') ||
+        (phase === 'CUPID' && localRole === 'CUPID')
+      );
+      if (isNight && !isMyTurn) {
+        vignette.className = 'vignette-overlay night-vignette sleep-vignette';
+      } else if (isNight) {
+        vignette.className = 'vignette-overlay night-vignette';
+      } else {
+        vignette.className = 'vignette-overlay day-vignette';
+      }
     }
 
     // Update action buttons on player list if voting phase

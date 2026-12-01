@@ -117,7 +117,46 @@ assert(avatar.isHighlighted === true, 'Avatar highlighted');
 avatar.updateData({ name: 'WolfHunter_Revived', isAlive: true, role: 'HUNTER' });
 assert(avatar.isAlive === true, 'Revived successfully');
 assert(avatar.player.role === 'HUNTER', 'Role updated to HUNTER');
+
+// Test Agrou sleep, wolf mode, pointing, and local player hiding
+avatar.setSleeping(true);
+assert(avatar.isSleeping === true, 'Avatar sleeping state set');
+avatar.update(0.05, 1.8, null);
+
+avatar.setWolfMode(true);
+assert(avatar.isWolfMode === true, 'Werewolf glowing red eyes mode enabled');
+assert(avatar.wolfEarsGroup.visible === true, 'Werewolf ears visible in wolf mode');
+
+avatar.pointAt(new THREE.Vector3(-4, 0.5, -3));
+assert(avatar.isPointing === true, 'Avatar pointing at target');
+avatar.update(0.1, 2.0, null);
+avatar.clearPointing();
+assert(avatar.isPointing === false, 'Avatar pointing cleared');
+
+avatar.setIsLocalPlayer(true);
+assert(avatar.aliveModelGroup.visible === false, 'Local player avatar hidden for unobstructed first-person POV');
+avatar.setIsLocalPlayer(false);
+assert(avatar.aliveModelGroup.visible === true, 'Non-local avatar visible again');
 console.log('  ✅ PlayerAvatar verified.');
+
+// 4b. CameraController Fixed Seat POV Verification
+console.log('  Testing CameraController fixed seat POV...');
+const testCam = new THREE.PerspectiveCamera(54, 1.6, 0.1, 200);
+const camCtrl = new CameraController(testCam, null);
+assert(camCtrl.enableIdleDrift === false, 'Idle orbital spinning must be disabled');
+const initCamPos = testCam.position.clone();
+camCtrl.update(2.0);
+assert(testCam.position.distanceTo(initCamPos) < 0.001, 'Camera remains stationary without spinning');
+
+camCtrl.setSeatAnchor(env.seats[0].position, new THREE.Vector3(0, 0.92, 0), true);
+assert(camCtrl.mode === 'seat', 'Camera anchored to player seat');
+const seatCamPos = testCam.position.clone();
+camCtrl.update(3.0);
+assert(testCam.position.distanceTo(seatCamPos) < 0.001, 'Seated player POV stays fixed at own seat');
+camCtrl.focusOn(env.seats[8].position, null, 0.5);
+camCtrl.update(0.6);
+assert(testCam.position.distanceTo(seatCamPos) < 0.001, 'Focusing turns gaze without leaving seat');
+console.log('  ✅ CameraController fixed seat POV verified.');
 
 // 5. VoteEffects Verification
 console.log('  Testing VoteEffects component...');
@@ -152,6 +191,7 @@ assert(typeof ThreeScene === 'function', 'ThreeScene is a class constructor');
 
 const requiredMethods = [
   'init',
+  'setLocalPlayer',
   'updatePlayers',
   'setTimeOfDay',
   'highlightPlayer',

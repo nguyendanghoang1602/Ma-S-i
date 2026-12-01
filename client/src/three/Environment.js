@@ -17,8 +17,12 @@ export class Environment {
     this.seats = [];
     this.trees = [];
     this.rocks = [];
+    this.lanterns = [];
     this.stars = null;
     this.starMaterial = null;
+    this.fireflies = null;
+    this.firefliesMaterial = null;
+    this.fireflyBasePositions = null;
 
     // Lighting components
     this.ambientLight = null;
@@ -42,6 +46,8 @@ export class Environment {
     this.createForest();
     this.createRocks();
     this.createGrassPatches();
+    this.createAgrouProps();
+    this.createFireflies();
     this.createStarfield();
     this.createCelestialBodies();
     this.setupLighting();
@@ -360,6 +366,162 @@ export class Environment {
     this.group.add(grassGroup);
   }
 
+  createAgrouProps() {
+    const propsGroup = new THREE.Group();
+    propsGroup.name = 'AgrouProps';
+
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2416,
+      roughness: 0.92,
+      flatShading: true
+    });
+    const darkIronMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2024,
+      roughness: 0.7,
+      metalness: 0.5,
+      flatShading: true
+    });
+    const lanternGlassMat = new THREE.MeshBasicMaterial({
+      color: 0xffb347
+    });
+
+    // 1. 4 Rustic Hanging Lantern Posts around the clearing edge
+    const lanternAngles = [Math.PI * 0.2, Math.PI * 0.72, Math.PI * 1.28, Math.PI * 1.78];
+    const postRadius = SCENE_CONFIG.SEATING_RADIUS + 2.3;
+
+    lanternAngles.forEach((ang, idx) => {
+      const post = new THREE.Group();
+      const px = Math.cos(ang) * postRadius;
+      const pz = Math.sin(ang) * postRadius;
+      post.position.set(px, 0, pz);
+      post.rotation.y = -ang + Math.PI / 2;
+
+      // Vertical post
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.5, 6), woodMat);
+      pole.position.y = 1.25;
+      pole.castShadow = true;
+      post.add(pole);
+
+      // Crossbar arm pointing inward
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.7, 5), woodMat);
+      arm.rotation.x = Math.PI / 2;
+      arm.position.set(0, 2.35, 0.25);
+      arm.castShadow = true;
+      post.add(arm);
+
+      // Hanging lantern body
+      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.24, 6), lanternGlassMat);
+      lantern.position.set(0, 2.08, 0.52);
+      post.add(lantern);
+
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 6), darkIronMat);
+      cap.position.set(0, 2.24, 0.52);
+      post.add(cap);
+
+      // Soft warm lantern point light (only on 2 opposite posts for performance)
+      if (idx % 2 === 0) {
+        const lLight = new THREE.PointLight(0xff9b38, 0.65, 8.0, 2.0);
+        lLight.position.set(0, 2.0, 0.52);
+        post.add(lLight);
+        this.lanterns.push({ light: lLight, phase: idx * 1.7 });
+      }
+
+      propsGroup.add(post);
+    });
+
+    // 2. Iconic Agrou Village Signpost / Totem at background edge
+    const totemGroup = new THREE.Group();
+    const tAngle = -Math.PI * 0.52;
+    const tRad = SCENE_CONFIG.SEATING_RADIUS + 3.1;
+    totemGroup.position.set(Math.cos(tAngle) * tRad, 0, Math.sin(tAngle) * tRad);
+    totemGroup.rotation.y = 0.2;
+
+    const totemPole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 3.1, 6), woodMat);
+    totemPole.position.y = 1.55;
+    totemPole.castShadow = true;
+    totemGroup.add(totemPole);
+
+    const signPlank1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.06), woodMat);
+    signPlank1.position.set(0.25, 2.6, 0.08);
+    signPlank1.rotation.z = -0.08;
+    signPlank1.castShadow = true;
+    totemGroup.add(signPlank1);
+
+    const signPlank2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.06), woodMat);
+    signPlank2.position.set(-0.2, 2.2, 0.08);
+    signPlank2.rotation.z = 0.07;
+    signPlank2.castShadow = true;
+    totemGroup.add(signPlank2);
+
+    propsGroup.add(totemGroup);
+
+    // 3. Low-poly Woodland Mushrooms near outer logs & rocks
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.85, flatShading: true });
+    const capColors = [0xc93b2b, 0xd48b28, 0x9c462e];
+    for (let m = 0; m < 14; m++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = SCENE_CONFIG.SEATING_RADIUS + 1.4 + Math.random() * 4.5;
+      const mush = new THREE.Group();
+      mush.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
+
+      const scale = 0.6 + Math.random() * 0.65;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * scale, 0.04 * scale, 0.14 * scale, 5), stemMat);
+      stem.position.y = 0.07 * scale;
+      mush.add(stem);
+
+      const capMat = new THREE.MeshStandardMaterial({
+        color: capColors[m % capColors.length],
+        roughness: 0.75,
+        flatShading: true
+      });
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.11 * scale, 0.09 * scale, 6), capMat);
+      cap.position.y = 0.16 * scale;
+      mush.add(cap);
+
+      propsGroup.add(mush);
+    }
+
+    this.group.add(propsGroup);
+  }
+
+  createFireflies() {
+    const count = 55;
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    this.fireflyBasePositions = [];
+
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = SCENE_CONFIG.SEATING_RADIUS + 1.0 + Math.random() * 10.0;
+      const x = Math.cos(ang) * rad;
+      const y = 0.4 + Math.random() * 2.8;
+      const z = Math.sin(ang) * rad;
+
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = z;
+
+      this.fireflyBasePositions.push({
+        x, y, z,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.6 + Math.random() * 0.9
+      });
+    }
+
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.firefliesMaterial = new THREE.PointsMaterial({
+      color: 0xd8ff78,
+      size: 0.14,
+      transparent: true,
+      opacity: this.currentPreset.firefliesOpacity ?? 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    this.fireflies = new THREE.Points(geo, this.firefliesMaterial);
+    this.group.add(this.fireflies);
+  }
+
   createStarfield() {
     const starCount = 650;
     const geo = new THREE.BufferGeometry();
@@ -548,6 +710,11 @@ export class Environment {
       const curMoonInt = THREE.MathUtils.lerp(from.moonIntensity, to.moonIntensity, ease);
       const curSunInt = THREE.MathUtils.lerp(from.sunIntensity, to.sunIntensity, ease);
       const curStarsOp = THREE.MathUtils.lerp(from.starsOpacity, to.starsOpacity, ease);
+      const curFirefliesOp = THREE.MathUtils.lerp(
+        from.firefliesOpacity ?? 0.5,
+        to.firefliesOpacity ?? 0.5,
+        ease
+      );
 
       // Apply to Three scene
       this.scene.background = curSkyTop;
@@ -565,6 +732,9 @@ export class Environment {
 
       if (this.starMaterial) {
         this.starMaterial.opacity = curStarsOp;
+      }
+      if (this.firefliesMaterial) {
+        this.firefliesMaterial.opacity = curFirefliesOp;
       }
 
       // Hide or show celestial bodies based on intensity
@@ -598,7 +768,30 @@ export class Environment {
 
     // 3. Twinkle stars
     if (this.stars && this.starMaterial.opacity > 0.05) {
-      this.stars.rotation.y = elapsed * 0.003;
+      this.stars.rotation.y = elapsed * 0.002;
+    }
+
+    // 4. Drift Fireflies gently in the clearing
+    if (this.fireflies && this.firefliesMaterial && this.firefliesMaterial.opacity > 0.05) {
+      const posAttr = this.fireflies.geometry.attributes.position;
+      if (posAttr && this.fireflyBasePositions) {
+        for (let i = 0; i < this.fireflyBasePositions.length; i++) {
+          const base = this.fireflyBasePositions[i];
+          const t = elapsed * base.speed + base.phase;
+          posAttr.array[i * 3] = base.x + Math.sin(t * 0.9) * 0.45;
+          posAttr.array[i * 3 + 1] = base.y + Math.sin(t * 1.4) * 0.25;
+          posAttr.array[i * 3 + 2] = base.z + Math.cos(t * 0.8) * 0.45;
+        }
+        posAttr.needsUpdate = true;
+      }
+    }
+
+    // 5. Subtle warm lantern flicker
+    if (this.lanterns && this.lanterns.length > 0) {
+      for (let i = 0; i < this.lanterns.length; i++) {
+        const l = this.lanterns[i];
+        l.light.intensity = 0.6 + Math.sin(elapsed * 7.0 + l.phase) * 0.12;
+      }
     }
   }
 

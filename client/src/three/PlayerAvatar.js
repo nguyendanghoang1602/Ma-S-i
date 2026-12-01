@@ -1,7 +1,9 @@
 /**
- * PlayerAvatar.js - 3D Low-poly stylized Agrou character avatar with customizable cloak colors,
- * seated posture, idle breathing, speaking indicator soundwave rings, weathered stone tombstone
- * for dead status with ghostly spirit wisp, billboard nameplates, and highlight aura rings.
+ * PlayerAvatar.js - Expressive Agrou-style 3D Low-poly Character Avatar.
+ * Features varied medieval hoods/hats, articulated arms/head, natural eye blinking,
+ * sleep/wake poses at night, Werewolf crimson-eye aura, expressive talking gestures,
+ * Agrou-style arm-pointing accusation animations, tombstone death transition,
+ * and first-person local player visibility handling.
  */
 
 import * as THREE_MODULE from 'three';
@@ -24,20 +26,41 @@ export class PlayerAvatar {
     // Sub-components
     this.aliveModelGroup = new THREE.Group();
     this.tombstoneGroup = new THREE.Group();
+    this.upperBodyGroup = new THREE.Group();
+    this.headGroup = new THREE.Group();
+    this.leftArmPivot = new THREE.Group();
+    this.rightArmPivot = new THREE.Group();
+    this.wolfEarsGroup = null;
+
     this.highlightRing = null;
     this.speakingRings = [];
     this.nameplateSprite = null;
     this.hitboxMesh = null;
 
-    // Animation state
+    // State flags
     this.isAlive = playerData.isAlive !== false;
     this.isSpeaking = !!playerData.isSpeaking;
+    this.isSleeping = false;
+    this.isWolfMode = false;
+    this.isLocalPlayer = false;
     this.isHighlighted = false;
     this.highlightTimer = 0;
     this.highlightColor = 0xffe066;
 
+    // Pointing / Accusation state
+    this.isPointing = false;
+    this.pointTargetWorld = null;
+    this.targetBodyYaw = 0;
+    this.currentBodyYaw = 0;
+    this.pointMix = 0;
+    this.sleepMix = 0;
+
+    // Blinking & organic idle state
     this.idlePhase = Math.random() * Math.PI * 2;
     this.wispPhase = Math.random() * Math.PI * 2;
+    this.nextBlinkTime = 1.5 + Math.random() * 3.5;
+    this.blinkProgress = 0;
+    this.isBlinking = false;
 
     this.init();
   }
@@ -74,102 +97,216 @@ export class PlayerAvatar {
   buildAliveModel() {
     this.aliveModelGroup.name = 'AliveAvatar';
 
-    // 1. Cloak / Seated Torso
-    const torsoGeo = new THREE.ConeGeometry(0.38, 0.75, 6);
     const cloakMat = new THREE.MeshStandardMaterial({
       color: this.cloakColor,
-      roughness: 0.85,
-      metalness: 0.1,
+      roughness: 0.82,
+      metalness: 0.08,
       flatShading: true
     });
     this.cloakMaterial = cloakMat;
 
-    this.torsoMesh = new THREE.Mesh(torsoGeo, cloakMat);
-    this.torsoMesh.position.y = 0.35;
-    this.torsoMesh.castShadow = true;
-    this.torsoMesh.receiveShadow = true;
-    this.aliveModelGroup.add(this.torsoMesh);
+    const accentColor = new THREE.Color(this.cloakColor).multiplyScalar(0.62);
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: accentColor,
+      roughness: 0.88,
+      flatShading: true
+    });
 
-    // 2. Seated Legs draped over log
-    const legGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.42, 5);
-    const legLeft = new THREE.Mesh(legGeo, cloakMat);
-    legLeft.position.set(-0.16, 0.12, 0.22);
-    legLeft.rotation.x = 0.4;
-    legLeft.castShadow = true;
-    this.aliveModelGroup.add(legLeft);
+    const skinMat = new THREE.MeshStandardMaterial({
+      color: 0xe6b89c,
+      roughness: 0.78,
+      flatShading: true
+    });
 
-    const legRight = new THREE.Mesh(legGeo, cloakMat);
-    legRight.position.set(0.16, 0.12, 0.22);
-    legRight.rotation.x = 0.4;
-    legRight.castShadow = true;
-    this.aliveModelGroup.add(legRight);
-
-    // 3. Low-poly Hood & Head
-    this.headGroup = new THREE.Group();
-    this.headGroup.position.set(0, 0.72, 0.04);
-
-    const hoodGeo = new THREE.DodecahedronGeometry(0.24, 0);
-    const hoodMesh = new THREE.Mesh(hoodGeo, cloakMat);
-    hoodMesh.scale.set(1.0, 1.15, 1.15);
-    hoodMesh.castShadow = true;
-    this.headGroup.add(hoodMesh);
-
-    // Dark mysterious face shadow inside hood
-    const faceGeo = new THREE.SphereGeometry(0.16, 6, 6);
-    const faceMat = new THREE.MeshBasicMaterial({ color: 0x111116 });
-    const faceMesh = new THREE.Mesh(faceGeo, faceMat);
-    faceMesh.position.set(0, 0, 0.1);
-    this.headGroup.add(faceMesh);
-
-    // Stylized glowing eyes (Iconic Agrou character feature)
-    const eyeGeo = new THREE.SphereGeometry(0.035, 4, 4);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-
-    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-    leftEye.position.set(-0.065, 0.02, 0.22);
-    this.headGroup.add(leftEye);
-
-    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-    rightEye.position.set(0.065, 0.02, 0.22);
-    this.headGroup.add(rightEye);
-
-    this.aliveModelGroup.add(this.headGroup);
-
-    // 4. Arms / Hands resting forward on knees
-    const armGeo = new THREE.CylinderGeometry(0.07, 0.08, 0.38, 5);
-    const armLeft = new THREE.Mesh(armGeo, cloakMat);
-    armLeft.position.set(-0.24, 0.38, 0.12);
-    armLeft.rotation.set(0.5, 0, 0.25);
-    armLeft.castShadow = true;
-    this.aliveModelGroup.add(armLeft);
-
-    const armRight = new THREE.Mesh(armGeo, cloakMat);
-    armRight.position.set(0.24, 0.38, 0.12);
-    armRight.rotation.set(0.5, 0, -0.25);
-    armRight.castShadow = true;
-    this.aliveModelGroup.add(armRight);
-
-    // Low-poly mittens/hands
-    const handGeo = new THREE.DodecahedronGeometry(0.065, 0);
-    const handMat = new THREE.MeshStandardMaterial({
-      color: 0x222228,
+    const leatherMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2618,
       roughness: 0.9,
       flatShading: true
     });
 
-    const handLeft = new THREE.Mesh(handGeo, handMat);
-    handLeft.position.set(-0.16, 0.22, 0.24);
-    this.aliveModelGroup.add(handLeft);
+    // 1. Seated Hips & Legs draped forward over wooden log
+    const hipsGeo = new THREE.CylinderGeometry(0.24, 0.27, 0.2, 7);
+    const hips = new THREE.Mesh(hipsGeo, accentMat);
+    hips.position.set(0, 0.1, 0.02);
+    hips.castShadow = true;
+    this.aliveModelGroup.add(hips);
 
-    const handRight = new THREE.Mesh(handGeo, handMat);
-    handRight.position.set(0.16, 0.22, 0.24);
-    this.aliveModelGroup.add(handRight);
+    const thighGeo = new THREE.CylinderGeometry(0.095, 0.085, 0.36, 6);
+    const shinGeo = new THREE.CylinderGeometry(0.08, 0.07, 0.38, 6);
+    const bootGeo = new THREE.BoxGeometry(0.14, 0.1, 0.22);
+
+    [-1, 1].forEach((side) => {
+      const leg = new THREE.Group();
+      leg.position.set(side * 0.14, 0.08, 0.12);
+
+      const thigh = new THREE.Mesh(thighGeo, accentMat);
+      thigh.rotation.x = Math.PI / 2.2;
+      thigh.position.set(0, 0.03, 0.14);
+      thigh.castShadow = true;
+      leg.add(thigh);
+
+      const shin = new THREE.Mesh(shinGeo, leatherMat);
+      shin.position.set(0, -0.17, 0.29);
+      shin.castShadow = true;
+      leg.add(shin);
+
+      const boot = new THREE.Mesh(bootGeo, leatherMat);
+      boot.position.set(0, -0.35, 0.34);
+      boot.castShadow = true;
+      leg.add(boot);
+
+      this.aliveModelGroup.add(leg);
+    });
+
+    // 2. Articulated Upper Body Pivot (at waist so character leans & turns to point!)
+    this.upperBodyGroup.position.set(0, 0.18, 0);
+    this.aliveModelGroup.add(this.upperBodyGroup);
+
+    // Tunic torso
+    const torsoGeo = new THREE.CylinderGeometry(0.21, 0.28, 0.54, 7);
+    this.torsoMesh = new THREE.Mesh(torsoGeo, cloakMat);
+    this.torsoMesh.position.y = 0.27;
+    this.torsoMesh.castShadow = true;
+    this.torsoMesh.receiveShadow = true;
+    this.upperBodyGroup.add(this.torsoMesh);
+
+    // Leather belt
+    const beltGeo = new THREE.CylinderGeometry(0.26, 0.27, 0.07, 7);
+    const belt = new THREE.Mesh(beltGeo, leatherMat);
+    belt.position.y = 0.08;
+    this.upperBodyGroup.add(belt);
+
+    // Shoulder mantle / scarf collar (Agrou medieval look)
+    const mantleGeo = new THREE.CylinderGeometry(0.24, 0.34, 0.18, 7);
+    const mantle = new THREE.Mesh(mantleGeo, accentMat);
+    mantle.position.y = 0.48;
+    mantle.castShadow = true;
+    this.upperBodyGroup.add(mantle);
+
+    // 3. Articulated Head & Expressive Face
+    this.headGroup.position.set(0, 0.62, 0.03);
+    this.upperBodyGroup.add(this.headGroup);
+
+    const headGeo = new THREE.DodecahedronGeometry(0.2, 1);
+    const headMesh = new THREE.Mesh(headGeo, skinMat);
+    headMesh.scale.set(0.95, 1.05, 0.98);
+    headMesh.position.y = 0.13;
+    headMesh.castShadow = true;
+    this.headGroup.add(headMesh);
+
+    // Varied Headgear per seat index (Hood, Witch/Hunter Brim, Ranger Cap, Fur Hood)
+    const seatIdx = this.seat ? this.seat.index : 0;
+    const hatStyle = seatIdx % 4;
+    if (hatStyle === 0 || hatStyle === 3) {
+      // Iconic Agrou Medieval Hood
+      const hoodGeo = new THREE.DodecahedronGeometry(0.24, 0);
+      const hood = new THREE.Mesh(hoodGeo, cloakMat);
+      hood.scale.set(1.05, 1.12, 1.15);
+      hood.position.set(0, 0.15, -0.05);
+      hood.castShadow = true;
+      this.headGroup.add(hood);
+
+      const hoodPeak = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.28, 5), cloakMat);
+      hoodPeak.rotation.x = -0.95;
+      hoodPeak.position.set(0, 0.22, -0.22);
+      this.headGroup.add(hoodPeak);
+    } else if (hatStyle === 1) {
+      // Pointed Traveler Hat with Brim
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 8), accentMat);
+      brim.position.set(0, 0.27, 0);
+      brim.castShadow = true;
+      this.headGroup.add(brim);
+
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.36, 7), cloakMat);
+      crown.position.set(0, 0.44, -0.02);
+      crown.rotation.x = -0.12;
+      crown.castShadow = true;
+      this.headGroup.add(crown);
+    } else {
+      // Villager Beanie / Fur Cap
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.18, 7), accentMat);
+      cap.position.set(0, 0.27, -0.01);
+      cap.castShadow = true;
+      this.headGroup.add(cap);
+    }
+
+    // Expressive Eyes (blinkable + glow red in Werewolf mode)
+    const eyeGeo = new THREE.SphereGeometry(0.034, 6, 6);
+    this.eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const pupilGeo = new THREE.SphereGeometry(0.019, 5, 5);
+    this.pupilMaterial = new THREE.MeshBasicMaterial({ color: 0x151820 });
+
+    this.leftEyeGroup = new THREE.Group();
+    this.leftEyeGroup.position.set(-0.068, 0.14, 0.175);
+    const lWhite = new THREE.Mesh(eyeGeo, this.eyeMaterial);
+    const lPupil = new THREE.Mesh(pupilGeo, this.pupilMaterial);
+    lPupil.position.z = 0.022;
+    this.leftEyeGroup.add(lWhite, lPupil);
+    this.headGroup.add(this.leftEyeGroup);
+
+    this.rightEyeGroup = new THREE.Group();
+    this.rightEyeGroup.position.set(0.068, 0.14, 0.175);
+    const rWhite = new THREE.Mesh(eyeGeo, this.eyeMaterial);
+    const rPupil = new THREE.Mesh(pupilGeo, this.pupilMaterial);
+    rPupil.position.z = 0.022;
+    this.rightEyeGroup.add(rWhite, rPupil);
+    this.headGroup.add(this.rightEyeGroup);
+
+    // Subtle Nose
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.07, 4), skinMat);
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 0.1, 0.2);
+    this.headGroup.add(nose);
+
+    // Hidden Werewolf Ears (shown only in Wolf mode)
+    this.wolfEarsGroup = new THREE.Group();
+    const earGeo = new THREE.ConeGeometry(0.07, 0.22, 4);
+    const earMat = new THREE.MeshStandardMaterial({
+      color: 0x3b1a20,
+      emissive: 0x610a10,
+      emissiveIntensity: 0.5,
+      flatShading: true
+    });
+    const earL = new THREE.Mesh(earGeo, earMat);
+    earL.position.set(-0.14, 0.36, -0.02);
+    earL.rotation.z = 0.28;
+    const earR = new THREE.Mesh(earGeo, earMat);
+    earR.position.set(0.14, 0.36, -0.02);
+    earR.rotation.z = -0.28;
+    this.wolfEarsGroup.add(earL, earR);
+    this.wolfEarsGroup.visible = false;
+    this.headGroup.add(this.wolfEarsGroup);
+
+    // 4. Articulated Left & Right Arms (pivoted at shoulders for pointing & talking!)
+    const armGeo = new THREE.CylinderGeometry(0.06, 0.055, 0.36, 5);
+    const handGeo = new THREE.DodecahedronGeometry(0.058, 0);
+
+    // Left Arm
+    this.leftArmPivot.position.set(-0.27, 0.48, 0.02);
+    const armL = new THREE.Mesh(armGeo, cloakMat);
+    armL.position.set(0, -0.16, 0.05);
+    armL.rotation.x = -0.45;
+    armL.castShadow = true;
+    const handL = new THREE.Mesh(handGeo, skinMat);
+    handL.position.set(0, -0.32, 0.14);
+    this.leftArmPivot.add(armL, handL);
+    this.upperBodyGroup.add(this.leftArmPivot);
+
+    // Right Arm (used for Agrou pointing/accusing!)
+    this.rightArmPivot.position.set(0.27, 0.48, 0.02);
+    const armR = new THREE.Mesh(armGeo, cloakMat);
+    armR.position.set(0, -0.16, 0.05);
+    armR.rotation.x = -0.45;
+    armR.castShadow = true;
+    const handR = new THREE.Mesh(handGeo, skinMat);
+    handR.position.set(0, -0.32, 0.14);
+    this.rightArmPivot.add(armR, handR);
+    this.upperBodyGroup.add(this.rightArmPivot);
   }
 
   buildTombstoneModel() {
     this.tombstoneGroup.name = 'Tombstone';
 
-    // Weathered stone slab
     const stoneGeo = new THREE.BoxGeometry(0.55, 0.85, 0.16);
     const stoneMat = new THREE.MeshStandardMaterial({
       color: 0x48494f,
@@ -184,7 +321,6 @@ export class PlayerAvatar {
     stoneSlab.receiveShadow = true;
     this.tombstoneGroup.add(stoneSlab);
 
-    // Rounded top piece of tombstone
     const topGeo = new THREE.CylinderGeometry(0.275, 0.275, 0.16, 8);
     const topMesh = new THREE.Mesh(topGeo, stoneMat);
     topMesh.rotation.x = Math.PI / 2;
@@ -192,7 +328,6 @@ export class PlayerAvatar {
     topMesh.castShadow = true;
     this.tombstoneGroup.add(topMesh);
 
-    // Carved cross on tombstone
     const crossMat = new THREE.MeshStandardMaterial({
       color: 0x242528,
       roughness: 0.95,
@@ -206,7 +341,6 @@ export class PlayerAvatar {
     horizCross.position.set(0, 0.58, 0.09);
     this.tombstoneGroup.add(horizCross);
 
-    // Floating ghostly spirit wisp hovering over grave
     const wispGeo = new THREE.DodecahedronGeometry(0.1, 1);
     const wispMat = new THREE.MeshBasicMaterial({
       color: 0x8a70ff,
@@ -216,7 +350,6 @@ export class PlayerAvatar {
     this.wispMesh = new THREE.Mesh(wispGeo, wispMat);
     this.wispMesh.position.set(0, 1.25, 0);
 
-    // Ghostly wisp glow halo
     const wispHaloGeo = new THREE.CircleGeometry(0.28, 12);
     const wispHaloMat = new THREE.MeshBasicMaterial({
       color: 0x5a3eff,
@@ -235,9 +368,8 @@ export class PlayerAvatar {
   buildSpeakingIndicator() {
     this.speakingGroup = new THREE.Group();
     this.speakingGroup.name = 'SpeakingIndicator';
-    this.speakingGroup.position.set(0, 1.15, 0);
+    this.speakingGroup.position.set(0, 1.18, 0);
 
-    // 2 Concentric animated soundwave rings
     for (let r = 0; r < 2; r++) {
       const ringGeo = new THREE.RingGeometry(0.25, 0.32, 16);
       const ringMat = new THREE.MeshBasicMaterial({
@@ -261,8 +393,7 @@ export class PlayerAvatar {
   }
 
   buildHighlightRing() {
-    // Magic rune ground ring
-    const ringGeo = new THREE.RingGeometry(0.65, 0.85, 24);
+    const ringGeo = new THREE.RingGeometry(0.6, 0.8, 24);
     this.highlightMat = new THREE.MeshBasicMaterial({
       color: this.highlightColor,
       transparent: true,
@@ -300,8 +431,8 @@ export class PlayerAvatar {
     });
 
     this.nameplateSprite = new THREE.Sprite(spriteMat);
-    this.nameplateSprite.scale.set(1.4, 0.45, 1.0);
-    this.nameplateSprite.position.set(0, 1.35, 0);
+    this.nameplateSprite.scale.set(1.35, 0.42, 1.0);
+    this.nameplateSprite.position.set(0, 1.42, 0);
     this.group.add(this.nameplateSprite);
 
     this.renderNameplate();
@@ -318,13 +449,12 @@ export class PlayerAvatar {
     const isHost = !!this.player.isHost;
     const role = this.player.role;
 
-    // Background pill rounded rect
     const r = 16;
     const x = 12, y = 14, w = canvas.width - 24, h = 52;
     ctx.save();
     ctx.fillStyle = isAlive ? 'rgba(15, 18, 28, 0.78)' : 'rgba(35, 15, 18, 0.85)';
     ctx.strokeStyle = isAlive
-      ? (this.isSpeaking ? 'rgba(56, 239, 125, 0.95)' : 'rgba(255, 255, 255, 0.22)')
+      ? (this.isSpeaking ? 'rgba(56, 239, 125, 0.95)' : 'rgba(212, 175, 55, 0.35)')
       : 'rgba(220, 50, 50, 0.5)';
     ctx.lineWidth = this.isSpeaking ? 3.5 : 2;
 
@@ -333,7 +463,6 @@ export class PlayerAvatar {
     ctx.fill();
     ctx.stroke();
 
-    // Name text
     ctx.font = 'bold 22px system-ui, -apple-system, sans-serif';
     ctx.fillStyle = isAlive ? '#f8fafc' : '#a0aec0';
     ctx.textAlign = 'center';
@@ -341,7 +470,7 @@ export class PlayerAvatar {
 
     let label = name;
     if (isHost) label = `👑 ${label}`;
-    if (!isAlive) label = `✝ ${label} [DEAD]`;
+    if (!isAlive) label = `✝ ${label}`;
     if (role && role !== 'UNKNOWN') {
       const icon = ROLE_ICONS[role] || '';
       label = `${icon} ${label}`;
@@ -354,7 +483,6 @@ export class PlayerAvatar {
   }
 
   buildHitbox() {
-    // Invisible cylinder for raycast clicks
     const geo = new THREE.CylinderGeometry(0.55, 0.55, 1.6, 8);
     const mat = new THREE.MeshBasicMaterial({ visible: false });
     this.hitboxMesh = new THREE.Mesh(geo, mat);
@@ -364,18 +492,35 @@ export class PlayerAvatar {
   }
 
   updateVisibility() {
+    if (this.isLocalPlayer) {
+      // Hide local player's own mesh & nameplate so first-person seat view is unobstructed!
+      this.aliveModelGroup.visible = false;
+      this.tombstoneGroup.visible = false;
+      if (this.nameplateSprite) this.nameplateSprite.visible = false;
+      return;
+    }
+
     this.aliveModelGroup.visible = this.isAlive;
     this.tombstoneGroup.visible = !this.isAlive;
-
-    // Adjust nameplate height based on status
     if (this.nameplateSprite) {
-      this.nameplateSprite.position.y = this.isAlive ? 1.38 : 1.15;
+      this.nameplateSprite.visible = true;
+      this.nameplateSprite.position.y = this.isAlive ? 1.42 : 1.15;
+    }
+  }
+
+  setIsLocalPlayer(isLocal) {
+    if (this.isLocalPlayer !== !!isLocal) {
+      this.isLocalPlayer = !!isLocal;
+      this.updateVisibility();
     }
   }
 
   setAlive(isAlive) {
     if (this.isAlive !== isAlive) {
       this.isAlive = isAlive;
+      if (!isAlive) {
+        this.clearPointing();
+      }
       this.updateVisibility();
       this.renderNameplate();
     }
@@ -386,6 +531,51 @@ export class PlayerAvatar {
       this.isSpeaking = isSpeaking;
       this.renderNameplate();
     }
+  }
+
+  setSleeping(isSleeping) {
+    this.isSleeping = !!isSleeping;
+  }
+
+  setWolfMode(isWolf) {
+    this.isWolfMode = !!isWolf;
+    if (this.wolfEarsGroup) {
+      this.wolfEarsGroup.visible = this.isWolfMode;
+    }
+    if (this.eyeMaterial && this.pupilMaterial) {
+      if (this.isWolfMode) {
+        this.eyeMaterial.color.setHex(0xff2b2b);
+        this.pupilMaterial.color.setHex(0xffc947);
+      } else {
+        this.eyeMaterial.color.setHex(0xffffff);
+        this.pupilMaterial.color.setHex(0x151820);
+      }
+    }
+  }
+
+  /**
+   * Agrou Signature Animation: Physically turn toward accused target and point right arm!
+   * @param {THREE.Vector3} targetWorldPos
+   */
+  pointAt(targetWorldPos) {
+    if (!targetWorldPos || !this.isAlive) return;
+    this.isPointing = true;
+    this.pointTargetWorld = targetWorldPos.clone();
+
+    // Compute local yaw needed for upperBodyGroup to face targetWorldPos
+    const dx = targetWorldPos.x - this.group.position.x;
+    const dz = targetWorldPos.z - this.group.position.z;
+    const worldAngle = Math.atan2(dx, dz);
+    let localYaw = worldAngle - this.group.rotation.y;
+    while (localYaw > Math.PI) localYaw -= Math.PI * 2;
+    while (localYaw < -Math.PI) localYaw += Math.PI * 2;
+    this.targetBodyYaw = Math.max(-1.6, Math.min(1.6, localYaw));
+  }
+
+  clearPointing() {
+    this.isPointing = false;
+    this.pointTargetWorld = null;
+    this.targetBodyYaw = 0;
   }
 
   setRole(role) {
@@ -426,20 +616,78 @@ export class PlayerAvatar {
   }
 
   update(delta, elapsed, camera) {
-    // 1. Alive Idle Breathing Animation
     if (this.isAlive) {
-      const breath = Math.sin(elapsed * 2.2 + this.idlePhase) * 0.025;
-      this.torsoMesh.scale.set(1.0 + breath * 0.5, 1.0 + breath, 1.0 + breath * 0.5);
+      // Smoothly interpolate sleep & pointing mixes
+      const targetSleep = (this.isSleeping && !this.isWolfMode && !this.isSpeaking) ? 1.0 : 0.0;
+      this.sleepMix += (targetSleep - this.sleepMix) * Math.min(1, delta * 4.5);
 
-      // Subtle head bobbing
-      this.headGroup.position.y = 0.72 + breath * 0.7;
+      const targetPoint = this.isPointing ? 1.0 : 0.0;
+      this.pointMix += (targetPoint - this.pointMix) * Math.min(1, delta * 7.0);
 
-      // Speaking gestures
+      this.currentBodyYaw += ((this.isPointing ? this.targetBodyYaw : 0) - this.currentBodyYaw) * Math.min(1, delta * 7.0);
+
+      // 1. Breathing & Leaning
+      const breathSpeed = this.sleepMix > 0.5 ? 1.3 : 2.2;
+      const breath = Math.sin(elapsed * breathSpeed + this.idlePhase) * 0.025;
+      this.torsoMesh.scale.set(1.0 + breath * 0.4, 1.0 + breath, 1.0 + breath * 0.4);
+
+      this.upperBodyGroup.rotation.y = this.currentBodyYaw;
+      const speakLean = this.isSpeaking ? 0.08 + Math.sin(elapsed * 4.5) * 0.03 : 0;
+      const pointLean = this.pointMix * 0.18;
+      const sleepSlump = this.sleepMix * 0.16;
+      this.upperBodyGroup.rotation.x = speakLean + pointLean + sleepSlump;
+
+      // 2. Expressive Head Animation (Idle glances, Sleeping bow, Speaking nod)
+      this.headGroup.position.y = 0.62 + breath * 0.5;
       if (this.isSpeaking) {
-        const nod = Math.sin(elapsed * 10.0) * 0.08;
-        this.headGroup.rotation.x = nod;
+        this.headGroup.rotation.x = Math.sin(elapsed * 10.5) * 0.09 - 0.04;
+        this.headGroup.rotation.z = Math.sin(elapsed * 5.2) * 0.06;
+        this.headGroup.rotation.y = Math.sin(elapsed * 3.1 + this.idlePhase) * 0.14;
+      } else {
+        const idleGlance = (1.0 - this.sleepMix) * (1.0 - this.pointMix) * Math.sin(elapsed * 0.65 + this.idlePhase) * 0.16;
+        this.headGroup.rotation.y = idleGlance;
+        this.headGroup.rotation.z = Math.sin(elapsed * 0.9 + this.idlePhase) * 0.03 * (1.0 - this.sleepMix);
+        this.headGroup.rotation.x = this.sleepMix * 0.46;
+      }
 
-        // Animate soundwave rings
+      // 3. Natural Eye Blinking + Sleep Eye Closure
+      this.nextBlinkTime -= delta;
+      if (this.nextBlinkTime <= 0 && !this.isBlinking) {
+        this.isBlinking = true;
+        this.blinkProgress = 0;
+      }
+      let blinkFactor = 1.0;
+      if (this.isBlinking) {
+        this.blinkProgress += delta * 9.0;
+        if (this.blinkProgress >= Math.PI) {
+          this.isBlinking = false;
+          this.nextBlinkTime = 2.4 + Math.random() * 4.0;
+        } else {
+          blinkFactor = Math.max(0.08, 1.0 - Math.sin(this.blinkProgress));
+        }
+      }
+      const eyeOpenY = THREE.MathUtils.lerp(blinkFactor, 0.08, this.sleepMix);
+      if (this.leftEyeGroup && this.rightEyeGroup) {
+        this.leftEyeGroup.scale.y = eyeOpenY;
+        this.rightEyeGroup.scale.y = eyeOpenY;
+      }
+
+      // 4. Arm Articulation (Agrou Pointing vs Speaking Gesture vs Resting)
+      const speakWaveL = this.isSpeaking ? Math.sin(elapsed * 7.5) * 0.22 : 0;
+      const speakWaveR = this.isSpeaking ? Math.cos(elapsed * 8.0) * 0.25 : 0;
+
+      // Left arm rests or gestures subtly when talking
+      this.leftArmPivot.rotation.x = -0.15 - (this.isSpeaking ? 0.35 + speakWaveL : 0) + this.sleepMix * 0.15;
+      this.leftArmPivot.rotation.z = 0.08 + (this.isSpeaking ? 0.15 : 0);
+
+      // Right arm raises forward horizontally (-1.15 rad around X) to point directly at accused!
+      const idleRightX = -0.15 - (this.isSpeaking ? 0.4 + speakWaveR : 0) + this.sleepMix * 0.15;
+      const pointRightX = -1.25 + Math.sin(elapsed * 5.0) * 0.04;
+      this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(idleRightX, pointRightX, this.pointMix);
+      this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(-0.08, -0.05, this.pointMix);
+
+      // 5. Soundwave rings
+      if (this.isSpeaking) {
         for (let i = 0; i < this.speakingRings.length; i++) {
           const item = this.speakingRings[i];
           const ringProgress = ((elapsed * 1.8 + item.offset) % 1.0);
@@ -448,13 +696,12 @@ export class PlayerAvatar {
           item.mesh.material.opacity = Math.max(0, (1.0 - ringProgress) * 0.85);
         }
       } else {
-        this.headGroup.rotation.x = 0;
         for (let j = 0; j < this.speakingRings.length; j++) {
           this.speakingRings[j].mesh.material.opacity = 0;
         }
       }
     } else {
-      // 2. Dead Tombstone Ghost Wisp Float
+      // Dead Tombstone Ghost Wisp Float
       const wispFloat = Math.sin(elapsed * 2.5 + this.wispPhase) * 0.08;
       this.wispMesh.position.y = 1.25 + wispFloat;
       this.wispHalo.position.y = 1.25 + wispFloat;
@@ -465,7 +712,7 @@ export class PlayerAvatar {
       }
     }
 
-    // 3. Highlight Ring Fade
+    // Highlight Ring Fade
     if (this.isHighlighted) {
       this.highlightTimer -= delta;
       this.highlightRing.rotation.z += delta * 1.2;

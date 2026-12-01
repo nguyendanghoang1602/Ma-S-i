@@ -40,6 +40,10 @@ export class ThreeScene {
     this.campfire = null;
     this.voteEffects = null;
     this.avatars = new Map(); // playerId -> PlayerAvatar
+    this.localPlayerId = null;
+    this.localRole = null;
+    this.currentPhase = 'LOBBY';
+    this.lastVotesSignature = new Map(); // voterId -> targetId
 
     this.playerClickCallbacks = [];
     this.clock = new THREE.Clock();
@@ -184,6 +188,37 @@ export class ThreeScene {
   }
 
   /**
+   * Set the local player ID so the camera is fixed at their personal seat POV
+   * and their own avatar mesh does not obstruct the camera.
+   * @param {string} playerId
+   * @param {string} [role]
+   */
+  setLocalPlayer(playerId, role = null) {
+    if (role) this.localRole = role;
+    const prevId = this.localPlayerId;
+    this.localPlayerId = playerId || null;
+
+    if (prevId && prevId !== this.localPlayerId && this.avatars.has(prevId)) {
+      this.avatars.get(prevId).setIsLocalPlayer(false);
+    }
+
+    if (this.localPlayerId && this.avatars.has(this.localPlayerId)) {
+      const localAvatar = this.avatars.get(this.localPlayerId);
+      localAvatar.setIsLocalPlayer(true);
+      if (this.controls && localAvatar.seat) {
+        const isNewSeat = prevId !== this.localPlayerId || this.controls.mode !== 'seat';
+        this.controls.setSeatAnchor(
+          localAvatar.seat.position,
+          new THREE.Vector3(0, 0.92, 0),
+          isNewSeat
+        );
+      }
+    } else if (!this.localPlayerId && this.controls) {
+      this.controls.setLobbyView();
+    }
+  }
+
+  /**
    * Syncs the scene player avatars with an updated players array from server state.
    * @param {Array<Object>} players - List of player objects
    */
@@ -214,6 +249,12 @@ export class ThreeScene {
         avatar.updateData(p);
       }
     });
+
+    // Re-apply local player seat anchor & Agrou phase poses
+    if (this.localPlayerId) {
+      this.setLocalPlayer(this.localPlayerId, this.localRole);
+    }
+    this._syncAvatarPhaseStates();
   }
 
   /**
@@ -252,23 +293,45 @@ export class ThreeScene {
 
   /**
    * Applies the vote map from server state { [voterId]: targetId }.
-   * Spawns vote arrows for newly cast votes.
+   * Makes voters physically point at their target (Agrou style) and spawns vote arrows.
    * @param {Object} votesMap - Map of voterId to targetId
    */
   applyVotes(votesMap) {
     if (!votesMap || typeof votesMap !== 'object') return;
+
+    // Clear pointing on avatars that no longer have a vote
+    for (const [voterId, avatar] of this.avatars.entries()) {
+      if (!votesMap[voterId]) {
+        avatar.clearPointing();
+        this.lastVotesSignature.delete(voterId);
+      }
+    }
+
     for (const [voterId, targetId] of Object.entries(votesMap)) {
-      if (targetId) {
-        this.playVoteAnimation(voterId, targetId);
+      const voterAvatar = this.avatars.get(voterId);
+      const targetAvatar = this.avatars.get(targetId);
+
+      if (voterAvatar && targetAvatar) {
+        voterAvatar.pointAt(targetAvatar.group.position);
+
+        // Only trigger projectile arrow animation if vote is new or changed
+        if (this.lastVotesSignature.get(voterId) !== targetId) {
+          this.lastVotesSignature.set(voterId, targetId);
+          this.playVoteAnimation(voterId, targetId);
+        }
       }
     }
   }
 
   /**
-   * Helper that maps game phase to lighting time-of-day and scene state.
+   * Helper that maps game phase to lighting time-of-day, sleep poses, and wolf reveals.
    * @param {string} phase - PHASES enum string
+   * @param {string} [localRole] - Local player's role
    */
-  onPhaseChange(phase) {
+  onPhaseChange(phase, localRole = this.localRole) {
+    this.currentPhase = phase;
+    if (localRole) this.localRole = localRole;
+
     const nightPhases = ['NIGHT_START', 'CUPID', 'GUARD', 'SEER', 'WEREWOLF', 'WITCH'];
     if (nightPhases.includes(phase)) {
       this.setTimeOfDay('night', 2500);
@@ -285,6 +348,22 @@ export class ThreeScene {
       this.setTimeOfDay('dusk', 2000);
     } else if (phase === 'GAME_OVER') {
       this.setTimeOfDay('dusk', 2500);
+      this.clearVotes();
+    }
+
+    this._syncAvatarPhaseStates();
+  }
+
+  _syncAvatarPhaseStates() {
+    const nightPhases = ['NIGHT_START', 'CUPID', 'GUARD', 'SEER', 'WEREWOLF', 'WITCH'];
+    const isNight = nightPhases.includes(this.currentPhase);
+    const showWolves = (this.currentPhase === 'WEREWOLF' && this.localRole === 'WEREWOLF') ||
+      this.currentPhase === 'GAME_OVER';
+
+    for (const avatar of this.avatars.values()) {
+      avatar.setSleeping(isNight && avatar.isAlive);
+      const isWolf = avatar.player && avatar.player.role === 'WEREWOLF';
+      avatar.setWolfMode(showWolves && isWolf && avatar.isAlive);
     }
   }
 
@@ -319,6 +398,10 @@ export class ThreeScene {
   clearVotes() {
     if (this.voteEffects) {
       this.voteEffects.clearVotes();
+    }
+    this.lastVotesSignature.clear();
+    for (const avatar of this.avatars.values()) {
+      avatar.clearPointing();
     }
   }
 
