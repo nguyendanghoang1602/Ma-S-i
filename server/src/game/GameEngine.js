@@ -551,10 +551,9 @@ class GameEngine extends EventEmitter {
       deaths: [{
         playerId: target.id,
         name: target.name,
-        role: target.role,
         reason: DEATH_REASONS.HUNTER_SHOT
       }],
-      message: `Thợ Săn đã bắn chết ${target.name} (${target.role})!`
+      message: `Thợ Săn đã bắn chết ${target.name}!`
     });
 
     // Check if eliminated player caused a cascade lover death
@@ -845,7 +844,6 @@ class GameEngine extends EventEmitter {
           deaths.push({
             playerId: victim.id,
             name: victim.name,
-            role: victim.role,
             reason: DEATH_REASONS.WEREWOLF_KILL
           });
         }
@@ -861,7 +859,6 @@ class GameEngine extends EventEmitter {
         deaths.push({
           playerId: poisonVictim.id,
           name: poisonVictim.name,
-          role: poisonVictim.role,
           reason: DEATH_REASONS.WITCH_POISON
         });
       }
@@ -873,10 +870,12 @@ class GameEngine extends EventEmitter {
 
     this.recentDeaths = deaths;
 
-    // Check if Hunter was killed tonight
-    const killedHunter = deaths.find(d => d.role === ROLES.HUNTER);
+    // Check if Hunter was killed tonight (lookup internally without leaking role in public event)
+    const killedHunter = this.players.find(
+      p => p.role === ROLES.HUNTER && deaths.some(d => d.playerId === p.id)
+    );
     if (killedHunter) {
-      this.pendingHunterRevenge = this.getPlayer(killedHunter.playerId);
+      this.pendingHunterRevenge = killedHunter;
     }
 
     // Emit dawn announcement
@@ -975,8 +974,7 @@ class GameEngine extends EventEmitter {
     this.emit('game:executionResult', {
       executedPlayer: executedPlayer ? {
         id: executedPlayer.id,
-        name: executedPlayer.name,
-        role: executedPlayer.role
+        name: executedPlayer.name
       } : null,
       isTie,
       votesTally: voteCounts,
@@ -996,7 +994,6 @@ class GameEngine extends EventEmitter {
         deaths.push({
           playerId: partner.id,
           name: partner.name,
-          role: partner.role,
           reason: DEATH_REASONS.LOVER_HEARTBREAK
         });
         if (partner.role === ROLES.HUNTER) {
@@ -1067,8 +1064,8 @@ class GameEngine extends EventEmitter {
       isMayor: !!p.isMayor,
       votesReceived: counts[p.id] || 0,
       seatIndex: p.seatIndex,
-      // Only reveal role if game is over or player is dead (configurable)
-      role: (this.phase === PHASES.GAME_OVER || !p.isAlive) ? p.role : null,
+      // Only reveal roles when GAME_OVER (never reveal role when a player dies mid-game)
+      role: (this.phase === PHASES.GAME_OVER) ? p.role : null,
       deathReason: p.deathReason || null
     }));
   }

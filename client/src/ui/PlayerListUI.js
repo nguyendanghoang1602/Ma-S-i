@@ -110,9 +110,11 @@ export class PlayerListUI {
       if (player.isLover) statusBadges.push('<span class="badge badge-lover" title="Tình nhân">💖</span>');
       if (player.isBot) statusBadges.push('<span class="badge badge-bot">🤖 BOT</span>');
 
-      // Revealed role
+      // Revealed role (ONLY self, living knownRoles from Seer/Wolf, or server-revealed at GAME_OVER — never on death!)
       let roleDisplay = '';
-      const revealedRole = isSelf ? (player.role || this.knownRoles[player.id]) : (!isAlive || this.knownRoles[player.id] ? (player.role || this.knownRoles[player.id]) : null);
+      const revealedRole = isSelf
+        ? (player.role || this.knownRoles[player.id])
+        : (player.role || (isAlive ? this.knownRoles[player.id] : null) || null);
       const isWolfAlly = revealedRole === 'WEREWOLF';
       if (revealedRole) {
         roleDisplay = `<div class="player-role-tag ${isWolfAlly ? 'role-werewolf' : 'role-village'}">${this._translateRole(revealedRole)}</div>`;

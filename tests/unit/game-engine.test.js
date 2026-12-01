@@ -390,10 +390,28 @@ test('GameEngine - Sequential Agrou night wake order and human Witch victim reve
   const targetWolf = wolves[0];
   const healRes = engine.submitWitchAction(witch.id, { heal: true, poisonTargetId: targetWolf.id });
   assert.ok(healRes.success);
+
+  let dayAnnounceData = null;
+  engine.on('game:dayAnnouncement', (d) => { dayAnnounceData = d; });
+
   engine.resolveNightAndAnnounce();
   assert.strictEqual(victim.isAlive, true);
   assert.strictEqual(targetWolf.isAlive, false);
   assert.strictEqual(targetWolf.deathReason, DEATH_REASONS.WITCH_POISON);
+
+  // Dead player's role MUST NOT be revealed during the match (only name!)
+  assert.ok(dayAnnounceData && dayAnnounceData.deaths.length === 1);
+  assert.strictEqual(dayAnnounceData.deaths[0].name, targetWolf.name);
+  assert.strictEqual(dayAnnounceData.deaths[0].role, undefined);
+
+  const publicDead = engine.getPublicPlayers().find(p => p.id === targetWolf.id);
+  assert.strictEqual(publicDead.isAlive, false);
+  assert.strictEqual(publicDead.role, null);
+
+  // Roles are only revealed upon GAME_OVER
+  engine.phase = PHASES.GAME_OVER;
+  const publicGameOver = engine.getPublicPlayers().find(p => p.id === targetWolf.id);
+  assert.strictEqual(publicGameOver.role, ROLES.WEREWOLF);
 
   engine.destroy();
 });

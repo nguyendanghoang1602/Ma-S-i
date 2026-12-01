@@ -348,8 +348,8 @@ class App {
         this.uiManager.showToast('Một đêm bình yên! Không có ai thiệt mạng!', 'info');
       } else {
         deaths.forEach(d => {
-          this.uiManager.showToast(`💀 ${d.name} (${d.role}) đã tử nạn đêm qua!`, 'danger');
-          this.uiManager.chat.addSystemMessage(`💀 ${d.name} (${d.role}) đã chết vì: ${d.reason}`, 'danger');
+          this.uiManager.showToast(`💀 ${d.name} đã tử nạn đêm qua!`, 'danger');
+          this.uiManager.chat.addSystemMessage(`💀 ${d.name} đã chết đêm qua.`, 'danger');
         });
       }
     });
@@ -399,8 +399,8 @@ class App {
         this.uiManager.chat.addSystemMessage('Phiếu bầu hòa! Cả làng không thống nhất được kẻ bị tình nghi.', 'info');
       } else if (executedPlayer) {
         this.soundSynth.executionBell();
-        this.uiManager.showToast(`🪓 ${executedPlayer.name} (${executedPlayer.role}) đã bị treo cổ!`, 'danger');
-        this.uiManager.chat.addSystemMessage(`Bản án đã thi hành: ${executedPlayer.name} (${executedPlayer.role}) đã bị treo cổ trên giàn gieo tội.`, 'danger');
+        this.uiManager.showToast(`🪓 ${executedPlayer.name} đã bị treo cổ!`, 'danger');
+        this.uiManager.chat.addSystemMessage(`Bản án đã thi hành: ${executedPlayer.name} đã bị treo cổ trên giàn gieo tội.`, 'danger');
 
         if (loverDeaths && loverDeaths.length > 0) {
           loverDeaths.forEach(ld => {

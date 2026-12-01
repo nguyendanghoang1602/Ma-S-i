@@ -535,8 +535,14 @@ export class PlayerAvatar {
     let label = name;
     if (isMayor) label = `👑 ${label}`;
     else if (isHost) label = `⭐ ${label}`;
-    if (!isAlive) label = `✝ ${label}`;
-    if (this.player.isWolfAlly && (!role || role === 'UNKNOWN')) {
+    if (!isAlive) {
+      // Dead players show ONLY name (+ death cross), never reveal role until GAME_OVER
+      label = `✝ ${name}`;
+      if (role && role !== 'UNKNOWN') {
+        const icon = ROLE_ICONS[role] || '';
+        label = `${icon} ✝ ${name}`;
+      }
+    } else if (this.player.isWolfAlly && (!role || role === 'UNKNOWN')) {
       label = `🐺 ${label}`;
     } else if (role && role !== 'UNKNOWN') {
       const icon = ROLE_ICONS[role] || '';
