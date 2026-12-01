@@ -19,21 +19,24 @@ class App {
     this.currentRoom = null;
     this.localPlayer = null;
     this.localRole = null;
+    this.wolfPackIds = new Set();
     this.wolfVotes = {};
     this.witchNightVictim = null;
     this.witchHasHealed = false;
     this.witchHasPoisoned = false;
     this.lastGuardTargetId = null;
+    this.witchDialogShownForPhase = false;
   }
 
   async init() {
-    console.log('[Agrou] Initializing Werewolf Client...');
+    console.log('[Lũ Sói Gian Ác] Initializing Werewolf Client...');
 
     // 1. Initialize UI Manager
     const appEl = document.getElementById('app');
     this.uiManager.init(appEl, {
       onCreateRoom: (name) => this.handleCreateRoom(name),
       onJoinRoom: (code, name) => this.handleJoinRoom(code, name),
+      onLeaveRoom: () => this.handleLeaveRoom(),
       onAddBot: () => this.gameClient.addBot(),
       onRemoveBot: () => this.gameClient.removeBot(),
       onStartGame: () => this.gameClient.startGame(),
@@ -93,6 +96,34 @@ class App {
     this.gameClient.joinRoom(code, name);
   }
 
+  handleLeaveRoom() {
+    this.gameClient.leaveRoom((res) => {
+      if (res && res.success) {
+        this.soundSynth.campfireCrackling(false);
+        this.gameState = null;
+        this.currentRoom = null;
+        this.localRole = null;
+        this.wolfPackIds = new Set();
+        this.wolfVotes = {};
+        this.witchNightVictim = null;
+        this.witchHasHealed = false;
+        this.witchHasPoisoned = false;
+        this.lastGuardTargetId = null;
+        if (this.localPlayer) this.localPlayer.role = null;
+
+        this.uiManager.resetToLobbyView();
+        if (this.threeScene) {
+          this.threeScene.setWolfPackMembers([]);
+          this.threeScene.updatePlayers([]);
+          this.threeScene.setLocalPlayer(null);
+        }
+        this.uiManager.showToast('Đã rời phòng chơi.', 'info');
+      } else if (res && res.error) {
+        this.uiManager.showToast(res.error, 'danger');
+      }
+    });
+  }
+
   handlePlayAgain() {
     this.gameClient.restartGame();
     if (this.currentRoom) {
@@ -129,6 +160,7 @@ class App {
       this.uiManager.setLocalPlayer(this.localPlayer);
       this.uiManager.setRoomCode(data.roomId || data.room?.id);
       this.uiManager.lobby.showRoomView(data.room);
+      this.uiManager.updateLeaveButtonState(true, 'LOBBY', true);
       this.uiManager.showToast(`Phòng ${data.roomId} đã được tạo!`, 'info');
       if (this.threeScene && data.room?.players) {
         this.threeScene.updatePlayers(data.room.players);
@@ -143,6 +175,7 @@ class App {
       this.uiManager.setLocalPlayer(this.localPlayer);
       this.uiManager.setRoomCode(data.roomId || data.room?.id);
       this.uiManager.lobby.showRoomView(data.room);
+      this.uiManager.updateLeaveButtonState(true, data.gameState?.phase || 'LOBBY', true);
       this.uiManager.showToast(`Đã tham gia phòng ${data.roomId}!`, 'info');
       if (this.threeScene && data.room?.players) {
         this.threeScene.updatePlayers(data.room.players);
@@ -172,8 +205,16 @@ class App {
     this.gameClient.on('game:started', ({ state }) => {
       console.log('[App] Game started:', state);
       this.gameState = state;
+      this.wolfPackIds = new Set();
+      this.wolfVotes = {};
+      this.witchNightVictim = null;
+      this.witchHasHealed = false;
+      this.witchHasPoisoned = false;
+      this.lastGuardTargetId = null;
+      this.uiManager.playerList.knownRoles = {};
       this.uiManager.lobby.hide();
-      this.uiManager.showToast('Ván đấu Ma Sói bắt đầu! Cả làng tập trung bên lửa trại!', 'warning');
+      this.uiManager.updateLeaveButtonState(true, state.phase || 'NIGHT_START', true);
+      this.uiManager.showToast('Ván đấu bắt đầu! Cả làng tập trung bên lửa trại!', 'warning');
 
       // Start ambient campfire sound
       this.soundSynth.campfireCrackling(true);
@@ -203,6 +244,18 @@ class App {
     this.gameClient.on('game:privateUpdate', (data) => {
       console.log('[App] Private update received:', data);
 
+      // 0. Werewolf pack members visibility (ONLY for Werewolves -> red names!)
+      if (Array.isArray(data.packMembers)) {
+        const ids = data.packMembers.map(m => m.id);
+        this.wolfPackIds = new Set(ids);
+        ids.forEach(wId => {
+          this.uiManager.playerList.setKnownRole(wId, 'WEREWOLF');
+        });
+        if (this.threeScene) {
+          this.threeScene.setWolfPackMembers(ids);
+        }
+      }
+
       // 1. Seer inspection result
       if (data.seerResult) {
         const { targetName, role } = data.seerResult;
@@ -211,9 +264,22 @@ class App {
         });
       }
 
-      // 2. Witch target victim
+      // 2. Witch potions & night victim synchronization
+      if (data.potions) {
+        this.witchHasHealed = !data.potions.heal;
+        this.witchHasPoisoned = !data.potions.poison;
+      }
       if (data.witchNightVictim !== undefined) {
-        this.witchNightVictim = data.witchNightVictim;
+        if (typeof data.witchNightVictim === 'string') {
+          const vPlayer = (this.gameState?.players || []).find(p => p.id === data.witchNightVictim);
+          this.witchNightVictim = vPlayer ? { id: vPlayer.id, name: vPlayer.name } : { id: data.witchNightVictim, name: 'Một dân làng' };
+        } else {
+          this.witchNightVictim = data.witchNightVictim;
+        }
+        // If we are currently in WITCH phase, refresh dialog immediately with victim name
+        if (this.gameState?.phase === 'WITCH' && this.localRole === 'WITCH') {
+          this.handleRoleActionPrompt('WITCH', this.gameState.phaseTimeRemaining || 15);
+        }
       }
 
       // 3. Werewolf votes synchronization
@@ -226,9 +292,24 @@ class App {
       console.log('[App] Phase changed:', phaseData);
       const { phase, duration, message, state } = phaseData;
       this.gameState = state || this.gameState;
+      if (this.gameState) this.gameState.phase = phase;
+      this.witchDialogShownForPhase = false;
 
-      // Update Phase Banner & Sound
+      // Close previous phase modal cleanly
+      this.uiManager.actionDialogs.closeCurrent();
+
+      const myId = this.gameClient.localPlayerId || this.localPlayer?.id;
+      const players = state?.players || this.gameState?.players || [];
+      const me = players.find(p => p.id === myId);
+      const isMeAlive = me ? me.isAlive !== false : (this.localPlayer?.isAlive !== false);
+      if (this.localPlayer && me) {
+        this.localPlayer.isAlive = isMeAlive;
+      }
+
+      // Update Phase Banner, Chat channel locks, Leave button & Sound
+      this.uiManager.chat.setRoleState(this.localRole, isMeAlive);
       this.uiManager.setPhase(phase, duration, message, this.localRole);
+      this.uiManager.updateLeaveButtonState(!!this.currentRoom, phase, isMeAlive);
 
       // Update 3D Scene Day/Night, Sleep Poses & Wolf Reveals
       if (this.threeScene) {
@@ -236,7 +317,6 @@ class App {
           this.threeScene.updatePlayers(state.players);
           this.uiManager.updatePlayers(state.players);
         }
-        const myId = this.gameClient.localPlayerId || this.localPlayer?.id;
         if (myId) this.threeScene.setLocalPlayer(myId, this.localRole);
         this.threeScene.onPhaseChange(phase, this.localRole);
       }
@@ -365,12 +445,18 @@ class App {
 
     if (!isMeAlive && phase !== 'HUNTER_REVENGE') return;
 
-    if (phase === 'SEER' && this.localRole === 'SEER') {
+    if (phase === 'CUPID' && this.localRole === 'CUPID') {
+      this.uiManager.actionDialogs.showCupidDialog(alivePlayers, (targetIds) => {
+        this.gameClient.cupidPair(targetIds);
+      });
+    } else if (phase === 'SEER' && this.localRole === 'SEER') {
       this.uiManager.actionDialogs.showSeerPeekDialog(alivePlayers, myId, (targetId) => {
         this.gameClient.seerPeek(targetId);
       });
     } else if (phase === 'WEREWOLF' && this.localRole === 'WEREWOLF') {
-      const wolfIds = alivePlayers.filter(p => p.role === 'WEREWOLF').map(p => p.id);
+      const wolfIds = this.wolfPackIds.size > 0
+        ? Array.from(this.wolfPackIds)
+        : alivePlayers.filter(p => p.role === 'WEREWOLF').map(p => p.id);
       this.uiManager.actionDialogs.showWerewolfVoteDialog(alivePlayers, wolfIds, myId, this.wolfVotes, (targetId) => {
         this.gameClient.werewolfVote(targetId);
       });

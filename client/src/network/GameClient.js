@@ -137,10 +137,14 @@ export class GameClient {
     });
   }
 
-  leaveRoom() {
+  leaveRoom(callback) {
     if (this.socket) {
-      this.socket.emit('room:leave');
-      this.roomCode = null;
+      this.socket.emit('room:leave', (res) => {
+        if (res && res.success) {
+          this.roomCode = null;
+        }
+        if (typeof callback === 'function') callback(res);
+      });
     }
   }
 

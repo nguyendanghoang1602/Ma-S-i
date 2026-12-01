@@ -511,12 +511,14 @@ export class PlayerAvatar {
     const x = 14, y = 56, w = canvas.width - 28, h = 54;
     ctx.save();
     ctx.fillStyle = isAlive ? 'rgba(15, 18, 28, 0.82)' : 'rgba(35, 15, 18, 0.88)';
-    ctx.strokeStyle = isAlive
-      ? (this.isSpeaking
-        ? 'rgba(56, 239, 125, 0.95)'
-        : (isMayor ? 'rgba(255, 215, 0, 0.95)' : 'rgba(212, 175, 55, 0.35)'))
-      : 'rgba(220, 50, 50, 0.5)';
-    ctx.lineWidth = (this.isSpeaking || isMayor) ? 3.5 : 2;
+    ctx.strokeStyle = this.player.isWolfAlly
+      ? 'rgba(255, 71, 87, 0.95)'
+      : (isAlive
+        ? (this.isSpeaking
+          ? 'rgba(56, 239, 125, 0.95)'
+          : (isMayor ? 'rgba(255, 215, 0, 0.95)' : 'rgba(212, 175, 55, 0.35)'))
+        : 'rgba(220, 50, 50, 0.5)');
+    ctx.lineWidth = (this.isSpeaking || isMayor || this.player.isWolfAlly) ? 3.5 : 2;
 
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, r);
@@ -524,7 +526,9 @@ export class PlayerAvatar {
     ctx.stroke();
 
     ctx.font = 'bold 22px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = isAlive ? '#f8fafc' : '#a0aec0';
+    ctx.fillStyle = this.player.isWolfAlly
+      ? '#ff4757'
+      : (isAlive ? '#f8fafc' : '#a0aec0');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -532,7 +536,9 @@ export class PlayerAvatar {
     if (isMayor) label = `👑 ${label}`;
     else if (isHost) label = `⭐ ${label}`;
     if (!isAlive) label = `✝ ${label}`;
-    if (role && role !== 'UNKNOWN') {
+    if (this.player.isWolfAlly && (!role || role === 'UNKNOWN')) {
+      label = `🐺 ${label}`;
+    } else if (role && role !== 'UNKNOWN') {
       const icon = ROLE_ICONS[role] || '';
       label = `${icon} ${label}`;
     }
@@ -608,6 +614,14 @@ export class PlayerAvatar {
 
   setSleeping(isSleeping) {
     this.isSleeping = !!isSleeping;
+  }
+
+  setWolfAlly(isWolfAlly) {
+    const flag = !!isWolfAlly;
+    if (this.player.isWolfAlly !== flag) {
+      this.player.isWolfAlly = flag;
+      this.renderNameplate();
+    }
   }
 
   setWolfMode(isWolf) {

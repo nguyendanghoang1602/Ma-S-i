@@ -113,9 +113,9 @@ export class PlayerListUI {
       // Revealed role
       let roleDisplay = '';
       const revealedRole = isSelf ? (player.role || this.knownRoles[player.id]) : (!isAlive || this.knownRoles[player.id] ? (player.role || this.knownRoles[player.id]) : null);
+      const isWolfAlly = revealedRole === 'WEREWOLF';
       if (revealedRole) {
-        const isWolf = revealedRole === 'WEREWOLF';
-        roleDisplay = `<div class="player-role-tag ${isWolf ? 'role-werewolf' : 'role-village'}">${this._translateRole(revealedRole)}</div>`;
+        roleDisplay = `<div class="player-role-tag ${isWolfAlly ? 'role-werewolf' : 'role-village'}">${this._translateRole(revealedRole)}</div>`;
       }
 
       // Votes received tag
@@ -158,7 +158,7 @@ export class PlayerListUI {
         </div>
         <div class="player-info">
           <div class="player-name-row">
-            <span class="player-name" title="${player.name}">${player.name}</span>
+            <span class="player-name ${isWolfAlly ? 'wolf-ally-name' : ''}" title="${player.name}">${player.name}</span>
             ${isSelf ? '<span class="self-tag">(Bạn)</span>' : ''}
           </div>
           <div class="player-badges">

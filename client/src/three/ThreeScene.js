@@ -44,6 +44,7 @@ export class ThreeScene {
     this.avatars = new Map(); // playerId -> PlayerAvatar
     this.localPlayerId = null;
     this.localRole = null;
+    this.wolfPackIds = new Set();
     this.currentPhase = 'LOBBY';
     this.lastSeatLayoutCount = 0;
     this.lastVotesSignature = new Map(); // voterId -> targetId
@@ -227,6 +228,15 @@ export class ThreeScene {
   }
 
   /**
+   * Mark fellow Werewolf teammates in red ONLY when the local player is a Werewolf.
+   * @param {Array<string>|Set<string>} wolfIds
+   */
+  setWolfPackMembers(wolfIds) {
+    this.wolfPackIds = new Set(wolfIds || []);
+    this._syncAvatarPhaseStates();
+  }
+
+  /**
    * Register the DOM element whose screen rect hosts the top-left Self-View 3D PiP.
    * @param {HTMLElement} element
    */
@@ -399,13 +409,33 @@ export class ThreeScene {
   _syncAvatarPhaseStates() {
     const nightPhases = ['NIGHT_START', 'CUPID', 'GUARD', 'SEER', 'WEREWOLF', 'WITCH'];
     const isNight = nightPhases.includes(this.currentPhase);
-    const showWolves = (this.currentPhase === 'WEREWOLF' && this.localRole === 'WEREWOLF') ||
+    const isWolfLocal = this.localRole === 'WEREWOLF';
+    const showWolfEyes = (this.currentPhase === 'WEREWOLF' && isWolfLocal) ||
       this.currentPhase === 'GAME_OVER';
 
-    for (const avatar of this.avatars.values()) {
-      avatar.setSleeping(isNight && avatar.isAlive);
-      const isWolf = avatar.player && avatar.player.role === 'WEREWOLF';
-      avatar.setWolfMode(showWolves && isWolf && avatar.isAlive);
+    for (const [id, avatar] of this.avatars.entries()) {
+      const isPackAlly = isWolfLocal && this.wolfPackIds.has(id);
+      avatar.setWolfAlly(isPackAlly);
+
+      const isWolf = (avatar.player && avatar.player.role === 'WEREWOLF') || isPackAlly;
+
+      // Sequential Agrou waking: only the active role wakes during its own night turn
+      let shouldSleep = isNight && avatar.isAlive;
+      if (isNight && avatar.isAlive) {
+        if (this.currentPhase === 'WEREWOLF' && isWolf && isWolfLocal) {
+          shouldSleep = false;
+        } else if (id === this.localPlayerId && (
+          (this.currentPhase === 'CUPID' && this.localRole === 'CUPID') ||
+          (this.currentPhase === 'GUARD' && this.localRole === 'GUARD') ||
+          (this.currentPhase === 'SEER' && this.localRole === 'SEER') ||
+          (this.currentPhase === 'WITCH' && this.localRole === 'WITCH')
+        )) {
+          shouldSleep = false;
+        }
+      }
+
+      avatar.setSleeping(shouldSleep);
+      avatar.setWolfMode(showWolfEyes && isWolf && avatar.isAlive);
     }
   }
 

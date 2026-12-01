@@ -495,6 +495,83 @@ export class ActionDialogsUI {
     });
   }
 
+  // ==========================================
+  // 6. CUPID LOVER PAIRING DIALOG (Night 1)
+  // ==========================================
+  showCupidDialog(alivePlayers, onPair) {
+    this.closeCurrent();
+    const targets = alivePlayers.filter(p => p.isAlive !== false);
+
+    const modal = document.createElement('div');
+    modal.className = 'modal-backdrop seer-modal';
+    modal.innerHTML = `
+      <div class="fantasy-modal-box seer-box">
+        <div class="modal-corner c-tl"></div><div class="modal-corner c-tr"></div>
+        <div class="modal-corner c-bl"></div><div class="modal-corner c-br"></div>
+
+        <div class="modal-header">
+          <div class="header-emblem">💘</div>
+          <h3>THẦN TÌNH YÊU SE DUYÊN</h3>
+          <p class="modal-desc">Đêm đầu tiên: Chọn đúng 2 người chơi để gắn kết số phận cùng sống cùng chết!</p>
+        </div>
+
+        <div class="targets-picker-grid">
+          ${targets.map(p => `
+            <button class="target-pick-card" data-id="${p.id}">
+              <div class="target-avatar" style="background: ${p.color || '#e91e63'};">
+                ${(p.name || 'P')[0].toUpperCase()}
+              </div>
+              <div class="target-name">${p.name}</div>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="modal-actions">
+          <button class="agrou-btn btn-mystic" id="cupid-confirm-btn" disabled>Ghép Đôi (0/2)</button>
+        </div>
+      </div>
+    `;
+
+    this.container.appendChild(modal);
+    this.currentModal = modal;
+
+    const selectedIds = [];
+    const cards = modal.querySelectorAll('.target-pick-card');
+    const confirmBtn = modal.querySelector('#cupid-confirm-btn');
+
+    cards.forEach(card => {
+      card.addEventListener('click', () => {
+        if (this.soundSynth) this.soundSynth.uiClick();
+        const id = card.dataset.id;
+        const idx = selectedIds.indexOf(id);
+        if (idx !== -1) {
+          selectedIds.splice(idx, 1);
+          card.classList.remove('selected');
+        } else {
+          if (selectedIds.length >= 2) {
+            const removed = selectedIds.shift();
+            modal.querySelector(`.target-pick-card[data-id="${removed}"]`)?.classList.remove('selected');
+          }
+          selectedIds.push(id);
+          card.classList.add('selected');
+        }
+        confirmBtn.textContent = `Ghép Đôi (${selectedIds.length}/2)`;
+        if (selectedIds.length === 2) {
+          confirmBtn.removeAttribute('disabled');
+        } else {
+          confirmBtn.setAttribute('disabled', 'true');
+        }
+      });
+    });
+
+    confirmBtn.addEventListener('click', () => {
+      if (selectedIds.length !== 2) return;
+      if (this.soundSynth) this.soundSynth.seerMystic();
+      onPair([...selectedIds]);
+      this.closeCurrent();
+    });
+  }
+
   _getRoleDetails(role) {
     const details = {
       'VILLAGER': {

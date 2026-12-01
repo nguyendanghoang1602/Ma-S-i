@@ -60,7 +60,10 @@ export class UIManager {
             </div>
           </div>
 
-          <!-- Sound, Camera & Fullscreen Buttons -->
+          <!-- Sound, Camera, Leave & Fullscreen Buttons -->
+          <button class="hud-icon-btn hud-leave-btn hidden" id="btn-leave-game" title="Rời phòng chơi">
+            🚪 Rời phòng
+          </button>
           <button class="hud-icon-btn" id="btn-reset-camera" title="Nhìn thẳng đống lửa (Cố định góc nhìn)">
             🎯
           </button>
@@ -185,9 +188,21 @@ export class UIManager {
   }
 
   _bindHudBarEvents() {
+    const leaveBtn = this.rootEl.querySelector('#btn-leave-game');
     const resetCamBtn = this.rootEl.querySelector('#btn-reset-camera');
     const audioBtn = this.rootEl.querySelector('#btn-audio-toggle');
     const fullBtn = this.rootEl.querySelector('#btn-fullscreen-toggle');
+
+    if (leaveBtn) {
+      leaveBtn.addEventListener('click', () => {
+        if (this.soundSynth) this.soundSynth.uiClick();
+        if (leaveBtn.dataset.locked === 'true') {
+          this.showToast('Chỉ khi đã chết mới được rời phòng giữa trận!', 'warning');
+          return;
+        }
+        this.callbacks.onLeaveRoom?.();
+      });
+    }
 
     if (resetCamBtn) {
       resetCamBtn.addEventListener('click', () => {
@@ -212,6 +227,52 @@ export class UIManager {
         document.exitFullscreen().catch(() => {});
       }
     });
+  }
+
+  updateLeaveButtonState(inRoom, phase = 'LOBBY', isAlive = true) {
+    const leaveBtn = this.rootEl?.querySelector('#btn-leave-game');
+    if (!leaveBtn) return;
+
+    if (!inRoom) {
+      leaveBtn.classList.add('hidden');
+      return;
+    }
+
+    leaveBtn.classList.remove('hidden');
+    const inActiveMatch = phase && phase !== 'LOBBY' && phase !== 'GAME_OVER';
+    if (inActiveMatch && isAlive !== false) {
+      leaveBtn.dataset.locked = 'true';
+      leaveBtn.classList.add('locked');
+      leaveBtn.textContent = '🔒 Rời (Khi chết)';
+      leaveBtn.title = 'Bạn chỉ có thể thoát trận sau khi đã chết!';
+    } else {
+      leaveBtn.dataset.locked = 'false';
+      leaveBtn.classList.remove('locked');
+      leaveBtn.textContent = '🚪 Rời phòng';
+      leaveBtn.title = 'Rời phòng chơi hiện tại';
+    }
+  }
+
+  resetToLobbyView() {
+    this.setRoomCode(null);
+    this.setRole(null);
+    this.updateSelfViewPip(null);
+    this.updateLeaveButtonState(false);
+    this.actionDialogs.closeCurrent();
+    this.victory.hide();
+    this.playerList.knownRoles = {};
+    this.playerList.clearActionContext();
+    this.playerList.updatePlayers([]);
+    this.chat.messages = [];
+    this.chat.setRoleState(null, true);
+    this.chat.setPhase('LOBBY');
+    this.banner.container?.classList.add('hidden');
+
+    const authSec = this.lobby.container?.querySelector('#lobby-auth-section');
+    const roomSec = this.lobby.container?.querySelector('#lobby-room-section');
+    if (authSec) authSec.classList.remove('hidden');
+    if (roomSec) roomSec.classList.add('hidden');
+    this.lobby.show();
   }
 
   setLocalPlayer(player) {

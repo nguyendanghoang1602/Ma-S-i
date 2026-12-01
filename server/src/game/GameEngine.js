@@ -700,18 +700,29 @@ class GameEngine extends EventEmitter {
 
   handleBotWitchAction() {
     const aliveWitch = this.getAlivePlayers().find(p => p.role === ROLES.WITCH);
-    if (!aliveWitch || !aliveWitch.isBot) return;
+    if (!aliveWitch) return;
 
-    // Determine werewolf night victim for witch consideration
+    // Determine werewolf night victim so Witch (human OR bot) sees who was bitten
     const nightVictimId = this.determineWerewolfVictim();
+    const victim = nightVictimId ? this.getPlayer(nightVictimId) : null;
+    const dyingVictim = (victim && victim.isAlive && !victim.protectedByGuard) ? victim : null;
 
-    // Inform witch of victim
-    if (nightVictimId && aliveWitch.potions?.heal) {
+    // Always inform the Witch (whether human or bot) who was attacked if she still has Heal potion
+    if (aliveWitch.potions?.heal) {
       this.emit('player:privateUpdate', {
         playerId: aliveWitch.id,
-        witchNightVictim: nightVictimId
+        potions: aliveWitch.potions,
+        witchNightVictim: dyingVictim ? { id: dyingVictim.id, name: dyingVictim.name } : null
+      });
+    } else {
+      this.emit('player:privateUpdate', {
+        playerId: aliveWitch.id,
+        potions: aliveWitch.potions,
+        witchNightVictim: null
       });
     }
+
+    if (!aliveWitch.isBot) return;
 
     this.setTimeoutSafe(() => {
       if (this.phase !== PHASES.WITCH) return;
@@ -719,7 +730,7 @@ class GameEngine extends EventEmitter {
       const choice = BotAI.makeWitchChoice(
         aliveWitch,
         this.getAlivePlayers(),
-        nightVictimId,
+        dyingVictim ? dyingVictim.id : null,
         aliveWitch.potions,
         memory,
         this.nightNumber
@@ -1095,6 +1106,19 @@ class GameEngine extends EventEmitter {
       base.packMembers = this.players
         .filter(p => p.role === ROLES.WEREWOLF)
         .map(w => ({ id: w.id, name: w.name, isAlive: w.isAlive }));
+      if (this.phase === PHASES.WEREWOLF) {
+        base.werewolfVotes = this.nightActions.werewolfVotes;
+      }
+    }
+
+    // If Witch during WITCH phase, include bitten victim so she can decide to heal
+    if (player.role === ROLES.WITCH && this.phase === PHASES.WITCH && player.isAlive) {
+      const nightVictimId = this.determineWerewolfVictim();
+      const victim = nightVictimId ? this.getPlayer(nightVictimId) : null;
+      const dyingVictim = (victim && victim.isAlive && !victim.protectedByGuard) ? victim : null;
+      base.witchNightVictim = (player.potions?.heal && dyingVictim)
+        ? { id: dyingVictim.id, name: dyingVictim.name }
+        : null;
     }
 
     return base;

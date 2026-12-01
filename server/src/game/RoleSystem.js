@@ -205,7 +205,7 @@ class RoleSystem {
     // 1. CUPID (Night 1 only)
     if (game.nightNumber === 1) {
       const aliveCupid = alivePlayers.find(p => p.role === ROLES.CUPID);
-      if (aliveCupid && !game.loversBoud) {
+      if (aliveCupid && !game.loversBound) {
         activePhases.push(PHASES.CUPID);
       }
     }

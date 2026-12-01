@@ -327,3 +327,70 @@ test('GameEngine - First morning Mayor election and 1.5x Mayor vote weight', () 
 
   engine.destroy();
 });
+
+test('GameEngine - Sequential Agrou night wake order and human Witch victim reveal', () => {
+  const engine = new GameEngine('ROOM_NIGHT_ORDER');
+  const players = [
+    { id: 'cupid1', name: 'Cupid', isBot: false },
+    { id: 'guard1', name: 'Guard', isBot: false },
+    { id: 'seer1', name: 'Seer', isBot: false },
+    { id: 'wolf1', name: 'Wolf 1', isBot: false },
+    { id: 'wolf2', name: 'Wolf 2', isBot: false },
+    { id: 'witch1', name: 'Witch', isBot: false },
+    { id: 'v1', name: 'Villager 1', isBot: false }
+  ];
+
+  engine.startGame(players, {
+    [ROLES.CUPID]: 1,
+    [ROLES.GUARD]: 1,
+    [ROLES.SEER]: 1,
+    [ROLES.WEREWOLF]: 2,
+    [ROLES.WITCH]: 1,
+    [ROLES.VILLAGER]: 1
+  });
+
+  // Night 1 strict Agrou order: CUPID -> GUARD -> SEER -> WEREWOLF -> WITCH
+  engine.nightNumber = 1;
+  engine.startNextNightPhase();
+  assert.strictEqual(engine.phase, PHASES.CUPID);
+  engine.advanceNightPhase();
+  assert.strictEqual(engine.phase, PHASES.GUARD);
+  engine.advanceNightPhase();
+  assert.strictEqual(engine.phase, PHASES.SEER);
+  engine.advanceNightPhase();
+  assert.strictEqual(engine.phase, PHASES.WEREWOLF);
+
+  // Wolf private state reveals fellow wolf pack members ONLY to wolves
+  const wolfPriv = engine.getPrivatePlayerState(engine.players.find(p => p.role === ROLES.WEREWOLF).id);
+  assert.strictEqual(wolfPriv.packMembers.length, 2);
+  const seerPriv = engine.getPrivatePlayerState(engine.players.find(p => p.role === ROLES.SEER).id);
+  assert.strictEqual(seerPriv.packMembers, undefined);
+
+  // Wolves attack Villager
+  const wolves = engine.players.filter(p => p.role === ROLES.WEREWOLF);
+  const victim = engine.players.find(p => p.role === ROLES.VILLAGER);
+  const witch = engine.players.find(p => p.role === ROLES.WITCH);
+  engine.submitWerewolfVote(wolves[0].id, victim.id);
+  engine.submitWerewolfVote(wolves[1].id, victim.id);
+
+  // Capture privateUpdate emitted to human Witch when WITCH phase begins
+  let witchUpdate = null;
+  engine.on('player:privateUpdate', (data) => {
+    if (data.playerId === witch.id && 'witchNightVictim' in data) {
+      witchUpdate = data;
+    }
+  });
+
+  engine.setPhase(PHASES.WITCH);
+  assert.ok(witchUpdate, 'Human Witch must receive privateUpdate with bitten victim');
+  assert.strictEqual(witchUpdate.witchNightVictim.id, victim.id);
+  assert.strictEqual(witchUpdate.witchNightVictim.name, victim.name);
+
+  // Witch saves victim
+  const healRes = engine.submitWitchAction(witch.id, { heal: true });
+  assert.ok(healRes.success);
+  engine.resolveNightAndAnnounce();
+  assert.strictEqual(victim.isAlive, true);
+
+  engine.destroy();
+});

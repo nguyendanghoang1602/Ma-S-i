@@ -33,7 +33,7 @@ export class ChatUI {
           </button>
           <button class="chat-tab-btn dead-tab hidden" data-tab="dead">
             <span class="tab-icon">💀</span>
-            <span class="tab-label">Hồn Ma</span>
+            <span class="tab-label">Âm Phủ</span>
           </button>
         </div>
         <div class="chat-controls">
@@ -121,8 +121,27 @@ export class ChatUI {
     this.isWerewolf = role === 'WEREWOLF';
     this.isAlive = isAlive !== false;
 
+    const allTab = this.container.querySelector('.chat-tab-btn[data-tab="all"]');
     const wolfTab = this.container.querySelector('.chat-tab-btn.werewolf-tab');
     const deadTab = this.container.querySelector('.chat-tab-btn.dead-tab');
+    const phrasesBar = this.container.querySelector('#quick-phrases-bar');
+    const inActiveMatch = this.currentPhase !== 'LOBBY' && this.currentPhase !== 'GAME_OVER';
+
+    if (!this.isAlive && inActiveMatch) {
+      // Dead players ONLY communicate in Âm Phủ (cannot talk in Dân Làng or Ma Sói channels)
+      if (allTab) allTab.classList.add('hidden');
+      if (wolfTab) wolfTab.classList.add('hidden');
+      if (deadTab) deadTab.classList.remove('hidden');
+      if (phrasesBar) phrasesBar.classList.add('hidden');
+      this.activeTab = 'dead';
+      this._updateActiveTabUI();
+      this._renderMessages();
+      return;
+    }
+
+    if (allTab) allTab.classList.remove('hidden');
+    if (phrasesBar) phrasesBar.classList.remove('hidden');
+    if (deadTab) deadTab.classList.add('hidden');
 
     if (this.isWerewolf) {
       wolfTab.classList.remove('hidden');
@@ -134,12 +153,9 @@ export class ChatUI {
       }
     }
 
-    if (!this.isAlive) {
-      deadTab.classList.remove('hidden');
-      if (this.activeTab === 'all') {
-        this.activeTab = 'dead';
-        this._updateActiveTabUI();
-      }
+    if (this.activeTab === 'dead') {
+      this.activeTab = 'all';
+      this._updateActiveTabUI();
     }
   }
 
@@ -148,18 +164,37 @@ export class ChatUI {
     const isNight = [
       'NIGHT_START', 'CUPID', 'GUARD', 'SEER', 'WEREWOLF', 'WITCH'
     ].includes(phase);
+    const inActiveMatch = phase !== 'LOBBY' && phase !== 'GAME_OVER';
+
+    this.setRoleState(this.isWerewolf ? 'WEREWOLF' : 'VILLAGER', this.isAlive);
 
     const input = this.container.querySelector('#chat-input');
-    const placeholder = isNight
-      ? (this.isWerewolf ? 'Kênh bầy sói đêm: bàn kế hoạch...' : 'Màn đêm buông xuống... Dân làng đang ngủ say.')
-      : 'Thảo luận cùng dân làng...';
+    if (!input) return;
 
-    if (input) {
-      input.placeholder = placeholder;
-      if (isNight && !this.isWerewolf && this.isAlive) {
-        input.setAttribute('disabled', 'true');
-      } else {
+    if (!this.isAlive && inActiveMatch) {
+      input.placeholder = '👻 Âm Phủ: Chỉ những người đã chết mới nghe thấy bạn...';
+      input.removeAttribute('disabled');
+      return;
+    }
+
+    if (isNight) {
+      if (this.isWerewolf && phase === 'WEREWOLF') {
+        input.placeholder = '🐺 Kênh Bầy Sói: Bàn bạc chọn con mồi đêm nay...';
         input.removeAttribute('disabled');
+        this.activeTab = 'werewolf';
+        this._updateActiveTabUI();
+        this._renderMessages();
+      } else {
+        input.placeholder = '🌙 Ban đêm yên tĩnh... Các vai trò đang thức dậy theo thứ tự.';
+        input.setAttribute('disabled', 'true');
+      }
+    } else {
+      input.placeholder = 'Thảo luận cùng dân làng...';
+      input.removeAttribute('disabled');
+      if (this.activeTab === 'werewolf' && phase === 'DISCUSSION') {
+        this.activeTab = 'all';
+        this._updateActiveTabUI();
+        this._renderMessages();
       }
     }
   }
@@ -227,7 +262,7 @@ export class ChatUI {
       } else {
         const timeStr = new Date(msg.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const wolfBadge = msg.channel === 'werewolf' ? '<span class="wolf-channel-tag">[SÓI]</span> ' : '';
-        const deadBadge = msg.isDead ? '<span class="dead-channel-tag">[HỒN MA]</span> ' : '';
+        const deadBadge = msg.isDead ? '<span class="dead-channel-tag">[ÂM PHỦ]</span> ' : '';
 
         item.innerHTML = `
           <div class="msg-header">

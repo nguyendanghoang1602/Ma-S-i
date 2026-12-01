@@ -148,6 +148,31 @@ function setupSocketHandlers(io, roomManager) {
       }
     });
 
+    socket.on(SOCKET_EVENTS.ROOM_LEAVE, (callback) => {
+      const { roomId, playerId } = socket.data;
+      if (!roomId || !playerId) {
+        if (typeof callback === 'function') callback({ success: false, error: 'Not in a room' });
+        return;
+      }
+
+      const res = roomManager.leaveRoom(roomId, playerId);
+      if (!res || res.error) {
+        const msg = res?.error || 'Không thể rời phòng lúc này.';
+        if (typeof callback === 'function') callback({ success: false, error: msg });
+        socket.emit(SOCKET_EVENTS.ROOM_ERROR, { message: msg });
+        return;
+      }
+
+      socket.leave(roomId);
+      socket.data.roomId = null;
+
+      if (!res.roomDeleted && res.room) {
+        io.to(roomId).emit(SOCKET_EVENTS.ROOM_UPDATED, roomManager.getPublicRoomSummary(res.room));
+      }
+
+      if (typeof callback === 'function') callback({ success: true });
+    });
+
     socket.on(SOCKET_EVENTS.ROOM_ADD_BOT, ({ customName } = {}, callback) => {
       const { roomId } = socket.data;
       if (!roomId) return;
@@ -231,17 +256,30 @@ function setupSocketHandlers(io, roomManager) {
 
       const enginePlayer = room.engine.getPlayer(playerId);
       const isAlive = enginePlayer ? enginePlayer.isAlive : true;
+      const currentPhase = room.engine.phase;
+      const inActiveMatch = currentPhase !== PHASES.LOBBY && currentPhase !== PHASES.GAME_OVER;
+      const nightPhases = [
+        PHASES.NIGHT_START, PHASES.CUPID, PHASES.GUARD,
+        PHASES.SEER, PHASES.WEREWOLF, PHASES.WITCH
+      ];
 
-      // Validation for Werewolf Night chat
-      if (channel === CHAT_CHANNELS.WEREWOLF) {
+      // Dead players during an active match can ONLY chat in Âm Phủ (DEAD channel)
+      if (inActiveMatch && !isAlive) {
+        channel = CHAT_CHANNELS.DEAD;
+      } else if (channel === CHAT_CHANNELS.DEAD) {
+        // Living players cannot chat in Âm Phủ
+        return;
+      } else if (channel === CHAT_CHANNELS.WEREWOLF) {
+        // Werewolf night chat is strictly for living Werewolves during WEREWOLF turn (or lobby/day if needed)
         if (!enginePlayer || enginePlayer.role !== ROLES.WEREWOLF || !enginePlayer.isAlive) {
           return;
         }
-      }
-
-      // Dead players can only talk in DEAD channel during match
-      if (room.engine.phase !== PHASES.LOBBY && room.engine.phase !== PHASES.GAME_OVER && !isAlive) {
-        channel = CHAT_CHANNELS.DEAD;
+        if (inActiveMatch && nightPhases.includes(currentPhase) && currentPhase !== PHASES.WEREWOLF) {
+          return;
+        }
+      } else if (inActiveMatch && nightPhases.includes(currentPhase)) {
+        // Living players sleep in silence during night phases in the All channel
+        return;
       }
 
       const chatPayload = {
@@ -252,6 +290,7 @@ function setupSocketHandlers(io, roomManager) {
         message: message.trim().slice(0, 300),
         timestamp: Date.now(),
         isSystem: false,
+        isDead: inActiveMatch && !isAlive,
         isBot: false
       };
 
@@ -262,7 +301,7 @@ function setupSocketHandlers(io, roomManager) {
           sendToPlayer(wolf.id, SOCKET_EVENTS.CHAT_MESSAGE, chatPayload);
         }
       } else if (channel === CHAT_CHANNELS.DEAD) {
-        // Send only to dead players
+        // Send ONLY to dead players in Âm Phủ
         const deadPlayers = room.engine.players.filter(p => !p.isAlive);
         for (const dead of deadPlayers) {
           sendToPlayer(dead.id, SOCKET_EVENTS.CHAT_MESSAGE, chatPayload);
@@ -352,7 +391,7 @@ function setupSocketHandlers(io, roomManager) {
         const room = roomManager.getRoom(roomId);
         if (room && room.engine.phase === PHASES.LOBBY) {
           const res = roomManager.leaveRoom(roomId, playerId);
-          if (res && res.success) {
+          if (res && res.success && !res.roomDeleted && res.room) {
             io.to(roomId).emit(SOCKET_EVENTS.ROOM_UPDATED, roomManager.getPublicRoomSummary(res.room));
           }
         }

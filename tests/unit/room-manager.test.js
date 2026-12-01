@@ -157,3 +157,25 @@ test('RoomManager - Settings update and Game start constraints', () => {
 
   room.engine.destroy();
 });
+
+test('RoomManager - Only dead players can leave during active match', () => {
+  const rm = new RoomManager();
+  const room = rm.createRoom({ hostId: 'host_1', hostName: 'Host' });
+  rm.joinRoom(room.id, { playerId: 'p2', playerName: 'Bob' });
+  rm.addBot(room.id);
+  rm.addBot(room.id);
+
+  rm.startGame(room.id, 'host_1');
+  assert.strictEqual(room.engine.phase, PHASES.NIGHT_START);
+
+  // Living player cannot leave mid-match
+  const blockedLeave = rm.leaveRoom(room.id, 'p2');
+  assert.ok(blockedLeave.error);
+
+  // Mark p2 dead -> now p2 is allowed to leave!
+  room.engine.killPlayer('p2', 'WEREWOLF_KILL');
+  const allowedLeave = rm.leaveRoom(room.id, 'p2');
+  assert.strictEqual(allowedLeave.success, true);
+
+  room.engine.destroy();
+});

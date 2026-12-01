@@ -152,6 +152,11 @@ assert(avatar.aliveModelGroup.visible === true, 'Non-local avatar visible again'
 avatar.updateData({ votesReceived: 2.5, isMayor: true });
 assert(avatar.player.votesReceived === 2.5, 'Vote count (including 1.5 mayor weight) stored on avatar');
 assert(avatar.player.isMayor === true, 'Mayor status stored on avatar');
+
+avatar.setWolfAlly(true);
+assert(avatar.player.isWolfAlly === true, 'Werewolf ally red nameplate flag set');
+avatar.setWolfAlly(false);
+assert(avatar.player.isWolfAlly === false, 'Werewolf ally flag cleared');
 console.log('  ✅ PlayerAvatar verified.');
 
 // 4b. CameraController Fixed Seat POV Verification
@@ -207,6 +212,7 @@ assert(typeof ThreeScene === 'function', 'ThreeScene is a class constructor');
 const requiredMethods = [
   'init',
   'setLocalPlayer',
+  'setWolfPackMembers',
   'setSelfPipElement',
   'updateVoteCounts',
   'updatePlayers',

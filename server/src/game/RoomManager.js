@@ -100,6 +100,17 @@ class RoomManager {
     const room = this.getRoom(roomId);
     if (!room) return null;
 
+    // During active match, only dead players are allowed to leave!
+    if (room.engine.phase !== 'LOBBY' && room.engine.phase !== 'GAME_OVER') {
+      const enginePlayer = room.engine.getPlayer(playerId);
+      if (enginePlayer && enginePlayer.isAlive) {
+        return { error: 'Chỉ người đã chết mới có thể rời phòng khi ván đấu đang diễn ra!' };
+      }
+      if (enginePlayer) {
+        enginePlayer.hasLeft = true;
+      }
+    }
+
     const idx = room.players.findIndex(p => p.id === playerId);
     if (idx === -1) return null;
 
@@ -117,8 +128,11 @@ class RoomManager {
     // Clean up empty room or room with only bots
     const humanCount = room.players.filter(p => !p.isBot).length;
     if (humanCount === 0) {
+      if (room.engine && typeof room.engine.destroy === 'function') {
+        room.engine.destroy();
+      }
       this.rooms.delete(room.id);
-      return { roomDeleted: true, roomId: room.id };
+      return { success: true, roomDeleted: true, roomId: room.id, leftPlayer };
     }
 
     return { success: true, room, leftPlayer };
