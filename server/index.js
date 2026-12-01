@@ -105,9 +105,47 @@ app.get('*', (req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => {
-    console.log(`🐺 Agrou Werewolf Server listening on http://localhost:${PORT}`);
-    console.log(`📡 Socket.IO initialized ready for game rooms`);
+  const os = require('os');
+  const { exec } = require('child_process');
+  const localUrl = `http://localhost:${PORT}`;
+
+  const openBrowser = (url) => {
+    if (process.env.NO_OPEN === '1') return;
+    const cmd = process.platform === 'win32'
+      ? `start "" "${url}"`
+      : (process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`);
+    exec(cmd, () => {});
+  };
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.log(`✅ Máy chủ Lũ Sói Gian Ác đang chạy sẵn tại: ${localUrl}`);
+      openBrowser(localUrl);
+      process.exit(0);
+    }
+    throw err;
+  });
+
+  server.listen(PORT, '0.0.0.0', () => {
+    const nets = os.networkInterfaces();
+    const lanUrls = [];
+    for (const iface of Object.values(nets)) {
+      for (const addr of iface || []) {
+        if (addr.family === 'IPv4' && !addr.internal) {
+          lanUrls.push(`http://${addr.address}:${PORT}`);
+        }
+      }
+    }
+
+    console.log('\n====================================================');
+    console.log('🐺 LŨ SÓI GIAN ÁC - SERVER ĐÃ SẴN SÀNG!');
+    console.log(`🌐 Link chơi ngay : ${localUrl}`);
+    if (lanUrls.length > 0) {
+      console.log(`📡 Link mạng LAN  : ${lanUrls.join(' | ')}`);
+    }
+    console.log('====================================================\n');
+
+    openBrowser(localUrl);
   });
 }
 

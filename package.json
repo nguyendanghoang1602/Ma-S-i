@@ -4,6 +4,7 @@
   "description": "Agrou 3D Werewolf Game - Server and Client",
   "scripts": {
     "start": "node server/index.js",
+    "public": "npx --yes localtunnel --port 3000",
     "server": "npm --prefix server start",
     "server:dev": "npm --prefix server run dev",
     "test": "node tests/run-all-tests.js",
