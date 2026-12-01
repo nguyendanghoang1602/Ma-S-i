@@ -106,6 +106,7 @@ app.get('*', (req, res) => {
 
 if (require.main === module) {
   const os = require('os');
+  const fs = require('fs');
   const { exec } = require('child_process');
   const localUrl = `http://localhost:${PORT}`;
 
@@ -115,6 +116,45 @@ if (require.main === module) {
       ? `start "" "${url}"`
       : (process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`);
     exec(cmd, () => {});
+  };
+
+  let activeTunnel = null;
+  const cleanup = () => {
+    if (activeTunnel) {
+      try { activeTunnel.stop(); } catch (_) {}
+      activeTunnel = null;
+    }
+  };
+  process.on('SIGINT', () => { cleanup(); process.exit(0); });
+  process.on('SIGTERM', () => { cleanup(); process.exit(0); });
+  process.on('exit', cleanup);
+
+  const startPublicTunnel = async () => {
+    if (process.env.NO_TUNNEL === '1') return;
+    try {
+      const cf = require('cloudflared');
+      if (!fs.existsSync(cf.bin)) {
+        console.log('⏳ Đang chuẩn bị đường truyền công khai Cloudflare...');
+        await cf.install(cf.bin);
+      }
+      const token = process.env.CLOUDFLARE_TUNNEL_TOKEN;
+      activeTunnel = token
+        ? cf.Tunnel.withToken(token)
+        : cf.Tunnel.quick(localUrl);
+
+      activeTunnel.on('url', (publicUrl) => {
+        console.log('====================================================');
+        console.log('🌍 LINK CÔNG KHAI (Click để chơi / Gửi cho bạn bè):');
+        console.log(`👉 ${publicUrl}`);
+        console.log('====================================================\n');
+      });
+
+      activeTunnel.on('error', (err) => {
+        console.warn('⚠️ Không thể tạo link công khai tự động:', err.message);
+      });
+    } catch (err) {
+      console.warn('⚠️ Bỏ qua tunnel công khai:', err.message);
+    }
   };
 
   server.on('error', (err) => {
@@ -139,13 +179,15 @@ if (require.main === module) {
 
     console.log('\n====================================================');
     console.log('🐺 LŨ SÓI GIAN ÁC - SERVER ĐÃ SẴN SÀNG!');
-    console.log(`🌐 Link chơi ngay : ${localUrl}`);
+    console.log(`🌐 Link chơi trên máy : ${localUrl}`);
     if (lanUrls.length > 0) {
-      console.log(`📡 Link mạng LAN  : ${lanUrls.join(' | ')}`);
+      console.log(`📡 Link mạng LAN      : ${lanUrls.join(' | ')}`);
     }
+    console.log('⏳ Đang tạo link web công khai cho bạn bè...');
     console.log('====================================================\n');
 
     openBrowser(localUrl);
+    startPublicTunnel();
   });
 }
 
