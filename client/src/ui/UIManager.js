@@ -40,8 +40,8 @@ export class UIManager {
       <header id="top-hud-bar" class="top-hud-bar">
         <div class="hud-left">
           <div class="hud-brand">
-            <span class="hud-logo">🔥</span>
-            <span class="hud-game-name">AGROU</span>
+            <span class="hud-logo">🐺</span>
+            <span class="hud-game-name">LŨ SÓI GIAN ÁC</span>
           </div>
           <div class="hud-room-code-tag hidden" id="hud-room-tag">
             PHÒNG: <strong id="hud-room-code">------</strong>

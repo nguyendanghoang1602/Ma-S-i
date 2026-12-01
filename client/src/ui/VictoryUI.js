@@ -21,7 +21,7 @@ export class VictoryUI {
       <div class="victory-content-panel">
         <div class="victory-banner-emblem" id="victory-emblem">🏆</div>
         <h1 class="victory-headline" id="victory-headline">DÂN LÀNG CHIẾN THẮNG!</h1>
-        <p class="victory-subtext" id="victory-subtext">Toàn bộ bầy ma sói đã bị tiêu diệt. Ánh bình minh an lành trở lại ngôi làng Agrou!</p>
+        <p class="victory-subtext" id="victory-subtext">Toàn bộ lũ sói gian ác đã bị tiêu diệt. Ánh bình minh an lành trở lại ngôi làng!</p>
 
         <!-- Final Player Roster & Role Reveal Cards -->
         <div class="roster-reveal-section">
@@ -62,7 +62,7 @@ export class VictoryUI {
       this.container.classList.add('win-werewolf');
       emblemEl.textContent = '🐺';
       headlineEl.textContent = 'BẦY SÓI CHIẾN THẮNG!';
-      subtextEl.textContent = summary || 'Ngôi làng hoàn toàn rơi vào móng vuốt bóng đêm. Bầy sói thống trị Agrou!';
+      subtextEl.textContent = summary || 'Ngôi làng hoàn toàn rơi vào móng vuốt bóng đêm. Lũ Sói Gian Ác đã thống trị!';
       if (this.soundSynth) this.soundSynth.wolfHowl();
     } else if (winner === 'LOVERS') {
       this.container.classList.add('win-lovers');

@@ -850,21 +850,37 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at center, rgba(20, 15, 28, 0.95) 0%, rgba(8, 6, 12, 0.98) 100%);
+  background-color: #09070f;
+  background-image:
+    radial-gradient(circle at center, rgba(12, 9, 18, 0.35) 0%, rgba(6, 5, 10, 0.82) 100%),
+    url('/assets/lobby-bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.lobby-backdrop-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 138, 36, 0.14) 0%, transparent 55%);
 }
 
 .lobby-card {
-  width: 580px;
-  max-width: 90vw;
-  background: var(--bg-panel);
-  border: 2px solid var(--bg-panel-border);
-  border-radius: 12px;
-  box-shadow: 0 15px 60px rgba(0, 0, 0, 0.9);
+  width: 600px;
+  max-width: 92vw;
+  background: rgba(15, 12, 22, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(212, 175, 55, 0.45);
+  border-radius: 14px;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.88), 0 0 35px rgba(255, 136, 0, 0.12);
   padding: 30px;
   display: flex;
   flex-direction: column;
   gap: 20px;
   position: relative;
+  z-index: 1;
 }
 
 .lobby-header {

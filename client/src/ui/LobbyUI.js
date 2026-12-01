@@ -30,7 +30,7 @@ export class LobbyUI {
       <div class="lobby-card">
         <div class="lobby-header">
           <div class="agrou-logo-crest">🐺</div>
-          <h1 class="lobby-title">AGROU: MA SÓI LỬA TRẠI</h1>
+          <h1 class="lobby-title">LŨ SÓI GIAN ÁC</h1>
           <p class="lobby-tagline">Bóng đêm phủ bóng ngôi làng... Ai sẽ sống sót qua màn sương?</p>
         </div>
 
@@ -47,7 +47,7 @@ export class LobbyUI {
             </button>
             <div class="join-divider"><span>HOẶC</span></div>
             <div class="join-room-group">
-              <input type="text" id="join-room-code" class="agrou-input code-input" placeholder="MÃ PHÒNG (VD: AGROU)" maxlength="8" />
+              <input type="text" id="join-room-code" class="agrou-input code-input" placeholder="MÃ PHÒNG (VD: WOLF99)" maxlength="8" />
               <button class="agrou-btn btn-secondary" id="btn-join-room">
                 <span class="btn-icon">🚪</span> Vào Phòng
               </button>

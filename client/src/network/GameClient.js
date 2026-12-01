@@ -102,7 +102,7 @@ export class GameClient {
 
   // --- Client -> Server Emitters ---
 
-  createRoom(name, avatar = null, roomName = 'Lửa Trại Agrou') {
+  createRoom(name, avatar = null, roomName = 'Lũ Sói Gian Ác') {
     if (!this.socket) return;
     this.socket.emit('room:create', {
       hostName: name,

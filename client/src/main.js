@@ -105,7 +105,7 @@ class App {
     // Connection events
     this.gameClient.on('connected', ({ id }) => {
       console.log('[App] Connected to server. Socket ID:', id);
-      this.uiManager.showToast('Đã kết nối máy chủ Agrou!', 'info');
+      this.uiManager.showToast('Đã kết nối máy chủ Lũ Sói Gian Ác!', 'info');
       if (this.localPlayer) {
         this.localPlayer.id = id;
         this.uiManager.setLocalPlayer(this.localPlayer);
@@ -254,7 +254,7 @@ class App {
 
     this.gameClient.on('game:dayAnnouncement', ({ deaths = [], message }) => {
       console.log('[App] Day announcement:', deaths, message);
-      this.uiManager.chat.addSystemMessage(message || 'Bình minh đã tới trên làng Agrou.', 'warning');
+      this.uiManager.chat.addSystemMessage(message || 'Bình minh đã tới trên ngôi làng.', 'warning');
 
       if (deaths.length === 0) {
         this.uiManager.showToast('Một đêm bình yên! Không có ai thiệt mạng!', 'info');

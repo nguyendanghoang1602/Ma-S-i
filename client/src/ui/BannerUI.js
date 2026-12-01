@@ -258,7 +258,7 @@ export class BannerUI {
       case 'GAME_OVER':
         return {
           title: 'KẾT THÚC VÁN ĐẤU',
-          subtitle: 'Số phận của ngôi làng Agrou đã được an bài!',
+          subtitle: 'Số phận ngôi làng trong Lũ Sói Gian Ác đã được an bài!',
           icon: '🏆',
           themeClass: 'phase-day'
         };

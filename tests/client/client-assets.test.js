@@ -11,6 +11,7 @@ test('Client Assets - File existence and integrity', () => {
     'index.html',
     'css/style.css',
     'css/animations.css',
+    'assets/lobby-bg.jpg',
     'src/main.js',
     'src/audio/SoundSynthesizer.js',
     'src/network/GameClient.js',
@@ -46,7 +47,7 @@ test('Client Assets - HTML Structure and Dependencies', () => {
   // Must have proper HTML5 doctype and meta
   assert.ok(html.includes('<!DOCTYPE html>'));
   assert.ok(html.includes('<meta charset="UTF-8">'));
-  assert.ok(html.includes('<title>Agrou - Ma Sói Lửa Trại 3D</title>'));
+  assert.ok(html.includes('<title>Lũ Sói Gian Ác - Ma Sói Lửa Trại 3D</title>'));
 
   // Must mount main div and script
   assert.ok(html.includes('<div id="app"></div>'));
