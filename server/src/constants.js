@@ -92,7 +92,7 @@ const DEFAULT_SETTINGS = {
     guard: 12,
     seer: 12,
     werewolf: 20,
-    witch: 15,
+    witch: 24,
     dayAnnouncement: 6,
     mayorElection: 18,
     hunterRevenge: 15,

@@ -276,9 +276,13 @@ class App {
         } else {
           this.witchNightVictim = data.witchNightVictim;
         }
-        // If we are currently in WITCH phase, refresh dialog immediately with victim name
+        // If Witch modal is already open, update victim in-place without flashing/closing it!
         if (this.gameState?.phase === 'WITCH' && this.localRole === 'WITCH') {
-          this.handleRoleActionPrompt('WITCH', this.gameState.phaseTimeRemaining || 15);
+          if (this.uiManager.actionDialogs.currentModal) {
+            this.uiManager.actionDialogs.updateWitchVictim(this.witchNightVictim?.name || null);
+          } else {
+            this.handleRoleActionPrompt('WITCH', this.gameState.phaseTimeRemaining || 24);
+          }
         }
       }
 
@@ -293,6 +297,10 @@ class App {
       const { phase, duration, message, state } = phaseData;
       this.gameState = state || this.gameState;
       if (this.gameState) this.gameState.phase = phase;
+      if (phase === 'NIGHT_START') {
+        this.witchNightVictim = null;
+        this.wolfVotes = {};
+      }
       this.witchDialogShownForPhase = false;
 
       // Close previous phase modal cleanly

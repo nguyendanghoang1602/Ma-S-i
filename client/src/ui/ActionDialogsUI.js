@@ -18,13 +18,15 @@ export class ActionDialogsUI {
 
   closeCurrent() {
     if (this.currentModal) {
-      this.currentModal.classList.add('closing');
+      const closingModal = this.currentModal;
+      this.currentModal = null;
+      this.witchContext = null;
+      closingModal.classList.add('closing');
       setTimeout(() => {
-        if (this.currentModal && this.currentModal.parentNode) {
-          this.currentModal.parentNode.removeChild(this.currentModal);
+        if (closingModal && closingModal.parentNode) {
+          closingModal.parentNode.removeChild(closingModal);
         }
-        this.currentModal = null;
-      }, 300);
+      }, 280);
     }
   }
 
@@ -170,16 +172,12 @@ export class ActionDialogsUI {
   }
 
   // ==========================================
-  // 2. WITCH POTION CHOICE DIALOG
+  // 2. WITCH POTION CHOICE DIALOG (2-STEP FLOW: HEAL -> POISON)
   // ==========================================
   showWitchDialog(victimName, canHeal, canPoison, alivePlayers, localPlayerId, onChoice) {
     this.closeCurrent();
 
     const targets = alivePlayers.filter(p => p.id !== localPlayerId && p.isAlive !== false);
-
-    const victimNotice = victimName
-      ? `<div class="victim-alert alert-danger"><span class="alert-icon">🩸</span> <strong>${victimName}</strong> đã bị Ma Sói cắn và đang hấp hối!</div>`
-      : `<div class="victim-alert alert-safe"><span class="alert-icon">🕊️</span> Đêm nay bầy sói không cắn được ai hoặc bị cản trở!</div>`;
 
     const modal = document.createElement('div');
     modal.className = 'modal-backdrop witch-modal';
@@ -191,92 +189,176 @@ export class ActionDialogsUI {
         <div class="modal-header">
           <div class="header-emblem">🧪</div>
           <h3>PHÙ THỦY CHẾ DƯỢC</h3>
-          <p class="modal-desc">Bạn sở hữu hai bình độc dược quyền năng. Hãy cân nhắc cẩn thận!</p>
+          <p class="modal-desc" id="witch-step-desc">Quyết định sử dụng hai bình thuốc quyền năng của bạn.</p>
         </div>
 
-        ${victimNotice}
-
-        <div class="potions-grid">
-          <!-- Heal Potion -->
-          <div class="potion-card ${canHeal && victimName ? 'usable' : 'disabled'}" id="heal-potion-card">
-            <div class="potion-flask heal-flask">
-              <div class="potion-liquid heal-liquid"></div>
-              <div class="flask-bubble b1"></div><div class="flask-bubble b2"></div>
-            </div>
-            <h4>BÌNH CỨU SỐNG</h4>
-            <p class="potion-sub">Hồi sinh nạn nhân bị Sói cắn đêm nay</p>
-            <div class="potion-status">${canHeal ? (victimName ? 'Khả dụng' : 'Không có nạn nhân') : 'Đã sử dụng'}</div>
-            <button class="agrou-btn btn-heal" id="btn-use-heal" ${canHeal && victimName ? '' : 'disabled'}>
-              Cứu ${victimName || 'Nạn nhân'}
-            </button>
-          </div>
-
-          <!-- Poison Potion -->
-          <div class="potion-card ${canPoison ? 'usable' : 'disabled'}" id="poison-potion-card">
-            <div class="potion-flask poison-flask">
-              <div class="potion-liquid poison-liquid"></div>
-              <div class="flask-bubble b1"></div><div class="flask-bubble b2"></div>
-            </div>
-            <h4>BÌNH ĐỘC DƯỢC</h4>
-            <p class="potion-sub">Hạ độc một người chơi bất kỳ</p>
-            <div class="potion-status">${canPoison ? 'Khả dụng' : 'Đã sử dụng'}</div>
-            <div class="poison-target-select">
-              <select id="poison-target-dropdown" ${canPoison ? '' : 'disabled'}>
-                <option value="">-- Chọn kẻ trúng độc --</option>
-                ${targets.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}
-              </select>
-            </div>
-            <button class="agrou-btn btn-poison" id="btn-use-poison" disabled>Hạ Độc</button>
-          </div>
-        </div>
-
-        <div class="modal-actions">
-          <button class="agrou-btn btn-secondary" id="witch-pass-btn">Không Dùng Thuốc / Bỏ Qua</button>
-        </div>
+        <div id="witch-step-body"></div>
       </div>
     `;
 
     this.container.appendChild(modal);
     this.currentModal = modal;
 
-    const btnHeal = modal.querySelector('#btn-use-heal');
-    const btnPoison = modal.querySelector('#btn-use-poison');
-    const poisonDropdown = modal.querySelector('#poison-target-dropdown');
-    const btnPass = modal.querySelector('#witch-pass-btn');
+    const state = {
+      victimName: victimName || null,
+      canHeal: !!canHeal,
+      canPoison: !!canPoison,
+      chosenHeal: false,
+      step: (canHeal && victimName) ? 'heal' : 'poison',
+      hasInteractedHeal: false
+    };
 
-    if (poisonDropdown) {
-      poisonDropdown.addEventListener('change', () => {
-        if (poisonDropdown.value) {
-          btnPoison.removeAttribute('disabled');
-        } else {
-          btnPoison.setAttribute('disabled', 'true');
+    const stepBody = modal.querySelector('#witch-step-body');
+    const stepDesc = modal.querySelector('#witch-step-desc');
+
+    const renderStep = () => {
+      if (!stepBody) return;
+
+      if (state.step === 'heal') {
+        if (stepDesc) {
+          stepDesc.textContent = 'Bước 1/2: Bình Cứu Sống — Quyết định cứu người bị Ma Sói cắn!';
         }
-      });
-    }
+        stepBody.innerHTML = `
+          <div class="victim-alert alert-danger">
+            <span class="alert-icon">🩸</span>
+            <span><strong>${state.victimName}</strong> vừa bị Ma Sói cắn đêm nay và đang hấp hối!</span>
+          </div>
 
-    if (btnHeal && canHeal && victimName) {
-      btnHeal.addEventListener('click', () => {
-        if (this.soundSynth) this.soundSynth.witchPotion(true);
-        onChoice({ heal: true, poisonTargetId: null });
-        this.closeCurrent();
-      });
-    }
+          <div class="potions-grid" style="grid-template-columns: 1fr;">
+            <div class="potion-card usable" id="heal-potion-card">
+              <div class="potion-flask heal-flask">
+                <div class="potion-liquid heal-liquid"></div>
+                <div class="flask-bubble b1"></div><div class="flask-bubble b2"></div>
+              </div>
+              <h4>BÌNH CỨU SỐNG</h4>
+              <p class="potion-sub">Bạn có muốn dùng bình thuốc này để cứu <strong>${state.victimName}</strong> không?</p>
+            </div>
+          </div>
 
-    if (btnPoison && canPoison) {
-      btnPoison.addEventListener('click', () => {
-        const poisonId = poisonDropdown.value;
-        if (!poisonId) return;
-        if (this.soundSynth) this.soundSynth.witchPotion(false);
-        onChoice({ heal: false, poisonTargetId: poisonId });
-        this.closeCurrent();
-      });
-    }
+          <div class="modal-actions">
+            <button class="agrou-btn btn-secondary" id="btn-skip-heal">✖ Không Cứu (Giữ Bình)</button>
+            <button class="agrou-btn btn-heal" id="btn-use-heal">💚 Dùng Bình Cứu ${state.victimName}</button>
+          </div>
+        `;
 
-    btnPass.addEventListener('click', () => {
-      if (this.soundSynth) this.soundSynth.uiClick();
-      onChoice({ heal: false, poisonTargetId: null });
-      this.closeCurrent();
-    });
+        stepBody.querySelector('#btn-use-heal')?.addEventListener('click', () => {
+          if (this.soundSynth) this.soundSynth.witchPotion(true);
+          state.chosenHeal = true;
+          state.hasInteractedHeal = true;
+          state.step = 'poison';
+          renderStep();
+        });
+
+        stepBody.querySelector('#btn-skip-heal')?.addEventListener('click', () => {
+          if (this.soundSynth) this.soundSynth.uiClick();
+          state.chosenHeal = false;
+          state.hasInteractedHeal = true;
+          state.step = 'poison';
+          renderStep();
+        });
+      } else {
+        // STEP 2: POISON POTION DECISION
+        if (stepDesc) {
+          stepDesc.textContent = 'Bước 2/2: Bình Độc Dược — Có muốn hạ độc giết ai không?';
+        }
+
+        let healSummaryHtml = '';
+        if (state.chosenHeal) {
+          healSummaryHtml = `<div class="victim-alert alert-safe"><span class="alert-icon">💚</span> Bạn đã dùng Bình Cứu Sống để cứu <strong>${state.victimName}</strong>.</div>`;
+        } else if (!state.canHeal) {
+          healSummaryHtml = `<div class="victim-alert alert-safe"><span class="alert-icon">🧪</span> Bình Cứu Sống đã được sử dụng ở đêm trước.</div>`;
+        } else if (!state.victimName) {
+          healSummaryHtml = `<div class="victim-alert alert-safe"><span class="alert-icon">🕊️</span> Đêm nay không có ai bị Ma Sói cắn (hoặc đã được Bảo Vệ).</div>`;
+        } else {
+          healSummaryHtml = `<div class="victim-alert alert-danger"><span class="alert-icon">✖</span> Bạn quyết định không cứu <strong>${state.victimName}</strong>.</div>`;
+        }
+
+        if (state.canPoison) {
+          stepBody.innerHTML = `
+            ${healSummaryHtml}
+            <div class="potion-card usable" style="margin-bottom: 12px;">
+              <h4>☠️ BÌNH ĐỘC DƯỢC</h4>
+              <p class="potion-sub">Chọn một người chơi để đầu độc chết ngay đêm nay, hoặc bỏ qua.</p>
+              <div class="targets-picker-grid" id="poison-targets-grid" style="margin-top: 10px;">
+                ${targets.map(p => `
+                  <button class="target-pick-card" data-id="${p.id}">
+                    <div class="target-avatar" style="background: ${p.color || '#9d4edd'};">
+                      ${(p.name || 'P')[0].toUpperCase()}
+                    </div>
+                    <div class="target-name">${p.name}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="modal-actions">
+              <button class="agrou-btn btn-secondary" id="witch-pass-btn">⏭️ Không Giết Ai / Hoàn Tất</button>
+              <button class="agrou-btn btn-poison" id="btn-use-poison" disabled>☠️ Đầu Độc Người Đã Chọn</button>
+            </div>
+          `;
+
+          let selectedPoisonId = null;
+          const cards = stepBody.querySelectorAll('.target-pick-card');
+          const btnPoison = stepBody.querySelector('#btn-use-poison');
+          const btnPass = stepBody.querySelector('#witch-pass-btn');
+
+          cards.forEach(card => {
+            card.addEventListener('click', () => {
+              if (this.soundSynth) this.soundSynth.uiClick();
+              cards.forEach(c => c.classList.remove('selected'));
+              card.classList.add('selected');
+              selectedPoisonId = card.dataset.id;
+              btnPoison?.removeAttribute('disabled');
+            });
+          });
+
+          btnPoison?.addEventListener('click', () => {
+            if (!selectedPoisonId) return;
+            if (this.soundSynth) this.soundSynth.witchPotion(false);
+            onChoice({ heal: state.chosenHeal, poisonTargetId: selectedPoisonId });
+            this.closeCurrent();
+          });
+
+          btnPass?.addEventListener('click', () => {
+            if (this.soundSynth) this.soundSynth.uiClick();
+            onChoice({ heal: state.chosenHeal, poisonTargetId: null });
+            this.closeCurrent();
+          });
+        } else {
+          stepBody.innerHTML = `
+            ${healSummaryHtml}
+            <div class="victim-alert alert-safe"><span class="alert-icon">☠️</span> Bình Độc Dược đã được sử dụng ở đêm trước.</div>
+            <div class="modal-actions">
+              <button class="agrou-btn btn-primary" id="witch-done-btn">✅ Hoàn Tất</button>
+            </div>
+          `;
+          stepBody.querySelector('#witch-done-btn')?.addEventListener('click', () => {
+            if (this.soundSynth) this.soundSynth.uiClick();
+            onChoice({ heal: state.chosenHeal, poisonTargetId: null });
+            this.closeCurrent();
+          });
+        }
+      }
+    };
+
+    this.witchContext = {
+      updateVictim: (newVictimName) => {
+        if (!newVictimName || state.hasInteractedHeal) return;
+        state.victimName = newVictimName;
+        if (state.canHeal) {
+          state.step = 'heal';
+          renderStep();
+        }
+      }
+    };
+
+    renderStep();
+  }
+
+  updateWitchVictim(victimName) {
+    if (this.witchContext && typeof this.witchContext.updateVictim === 'function') {
+      this.witchContext.updateVictim(victimName);
+    }
   }
 
   // ==========================================

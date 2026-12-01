@@ -386,11 +386,14 @@ test('GameEngine - Sequential Agrou night wake order and human Witch victim reve
   assert.strictEqual(witchUpdate.witchNightVictim.id, victim.id);
   assert.strictEqual(witchUpdate.witchNightVictim.name, victim.name);
 
-  // Witch saves victim
-  const healRes = engine.submitWitchAction(witch.id, { heal: true });
+  // Witch saves victim AND poisons one wolf on the same night
+  const targetWolf = wolves[0];
+  const healRes = engine.submitWitchAction(witch.id, { heal: true, poisonTargetId: targetWolf.id });
   assert.ok(healRes.success);
   engine.resolveNightAndAnnounce();
   assert.strictEqual(victim.isAlive, true);
+  assert.strictEqual(targetWolf.isAlive, false);
+  assert.strictEqual(targetWolf.deathReason, DEATH_REASONS.WITCH_POISON);
 
   engine.destroy();
 });

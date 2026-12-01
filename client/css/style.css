@@ -1179,6 +1179,36 @@ html, body {
   color: #ff9b9b;
 }
 
+.btn-heal {
+  background: linear-gradient(180deg, #2ec4b6 0%, #1b8a7f 100%);
+  border: 1.5px solid #6fffe9;
+  color: #041f1c;
+}
+
+.btn-poison {
+  background: linear-gradient(180deg, #9d4edd 0%, #6a1b9a 100%);
+  border: 1.5px solid #e0aaff;
+  color: #fff;
+}
+
+.btn-mystic {
+  background: linear-gradient(180deg, #48bfe3 0%, #2a6f97 100%);
+  border: 1.5px solid #90e0ef;
+  color: #041c2c;
+}
+
+.btn-guard {
+  background: linear-gradient(180deg, #f4a261 0%, #c86d1f 100%);
+  border: 1.5px solid #ffd166;
+  color: #1c0f02;
+}
+
+.btn-wolf-kill, .btn-hunter-fire {
+  background: linear-gradient(180deg, #e63946 0%, #9b111e 100%);
+  border: 1.5px solid #ff758f;
+  color: #fff;
+}
+
 /* =========================================================
    ROLE ACTION DIALOGS (Modal Backdrops & Boxes)
    ========================================================= */
