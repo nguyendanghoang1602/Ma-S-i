@@ -61,6 +61,7 @@ export class GameClient {
         'game:roleAssigned',
         'game:privateUpdate',
         'game:dayAnnouncement',
+        'game:mayorElected',
         'game:voteUpdate',
         'game:executionResult',
         'game:over',

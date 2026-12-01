@@ -34,8 +34,10 @@ class GameEngine extends EventEmitter {
       witchAction: { heal: false, poisonTargetId: null }
     };
 
-    // Daytime votes
+    // Daytime votes & Mayor
     this.votes = {}; // voterId -> targetId (or 'skip')
+    this.mayorId = null;
+    this.mayorElectionDone = false;
     this.pendingHunterRevenge = null; // hunter player object if triggered
 
     // Bot AI memories
@@ -80,9 +82,12 @@ class GameEngine extends EventEmitter {
     }
 
     this.players = RoleSystem.assignRoles(players, customRoleCounts || this.settings.roles);
+    this.players.forEach(p => { p.isMayor = false; });
     this.dayNumber = 0;
     this.nightNumber = 0;
     this.loversBound = false;
+    this.mayorId = null;
+    this.mayorElectionDone = false;
     this.pendingHunterRevenge = null;
 
     // Initialize bot memories
@@ -171,6 +176,7 @@ class GameEngine extends EventEmitter {
       case PHASES.WEREWOLF: return durations.werewolf || 20;
       case PHASES.WITCH: return durations.witch || 15;
       case PHASES.DAY_ANNOUNCEMENT: return durations.dayAnnouncement || 6;
+      case PHASES.MAYOR_ELECTION: return durations.mayorElection || 18;
       case PHASES.HUNTER_REVENGE: return durations.hunterRevenge || 15;
       case PHASES.DISCUSSION: return durations.discussion || 45;
       case PHASES.VOTING: return durations.voting || 25;
@@ -196,6 +202,8 @@ class GameEngine extends EventEmitter {
         return 'Phù Thủy thức giấc với hai bình độc dược màu nhiệm.';
       case PHASES.DAY_ANNOUNCEMENT:
         return `Bình minh ngày thứ ${this.dayNumber} đã hé rạng!`;
+      case PHASES.MAYOR_ELECTION:
+        return 'Buổi sáng đầu tiên: Bầu Trưởng Làng! Phiếu của Trưởng Làng có giá trị 1.5 phiếu.';
       case PHASES.HUNTER_REVENGE:
         return 'Thợ Săn trút hơi thở cuối cùng... Ngắm bắn phát tên báo thù!';
       case PHASES.DISCUSSION:
@@ -249,6 +257,12 @@ class GameEngine extends EventEmitter {
         this.resolveNightAndAnnounce();
         break;
 
+      case PHASES.MAYOR_ELECTION:
+        this.votes = {};
+        this.emit('game:voteUpdate', { votes: {}, voteCounts: {} });
+        this.handleBotMayorVotes();
+        break;
+
       case PHASES.HUNTER_REVENGE:
         this.handleBotHunterAction();
         break;
@@ -291,15 +305,25 @@ class GameEngine extends EventEmitter {
       case PHASES.DAY_ANNOUNCEMENT:
         if (this.pendingHunterRevenge) {
           this.setPhase(PHASES.HUNTER_REVENGE);
+        } else if (!this.mayorElectionDone) {
+          this.setPhase(PHASES.MAYOR_ELECTION);
         } else {
           this.setPhase(PHASES.DISCUSSION);
         }
         break;
 
+      case PHASES.MAYOR_ELECTION:
+        this.resolveMayorElection();
+        break;
+
       case PHASES.HUNTER_REVENGE:
         // If hunter didn't shoot, clear and proceed
         this.pendingHunterRevenge = null;
-        this.setPhase(PHASES.DISCUSSION);
+        if (!this.mayorElectionDone) {
+          this.setPhase(PHASES.MAYOR_ELECTION);
+        } else {
+          this.setPhase(PHASES.DISCUSSION);
+        }
         break;
 
       case PHASES.DISCUSSION:
@@ -542,17 +566,40 @@ class GameEngine extends EventEmitter {
       this.endGame(winCheck);
     } else {
       this.setTimeoutSafe(() => {
-        this.setPhase(PHASES.DISCUSSION);
+        if (!this.mayorElectionDone) {
+          this.setPhase(PHASES.MAYOR_ELECTION);
+        } else {
+          this.setPhase(PHASES.DISCUSSION);
+        }
       }, 3000);
     }
 
     return { success: true };
   }
 
-  // ================== DAY VOTING ==================
+  // ================== MAYOR ELECTION & DAY VOTING ==================
+
+  getVoteWeight(voterId) {
+    if (this.phase === PHASES.VOTING || this.phase === PHASES.EXECUTION) {
+      const voter = this.getPlayer(voterId);
+      if (voter && voter.isMayor) return 1.5;
+    }
+    return 1;
+  }
+
+  getVoteCounts() {
+    const voteCounts = {};
+    for (const [voterId, targetId] of Object.entries(this.votes)) {
+      const weight = this.getVoteWeight(voterId);
+      voteCounts[targetId] = Math.round(((voteCounts[targetId] || 0) + weight) * 10) / 10;
+    }
+    return voteCounts;
+  }
 
   submitDayVote(voterId, targetId) {
-    if (this.phase !== PHASES.VOTING) return { error: 'Not Voting phase' };
+    if (this.phase !== PHASES.VOTING && this.phase !== PHASES.MAYOR_ELECTION) {
+      return { error: 'Not Voting phase' };
+    }
     const voter = this.getPlayer(voterId);
     if (!voter || !voter.isAlive) return { error: 'Voter invalid or dead' };
 
@@ -564,11 +611,7 @@ class GameEngine extends EventEmitter {
       this.votes[voterId] = targetId;
     }
 
-    // Tally vote counts
-    const voteCounts = {};
-    for (const [v, t] of Object.entries(this.votes)) {
-      voteCounts[t] = (voteCounts[t] || 0) + 1;
-    }
+    const voteCounts = this.getVoteCounts();
 
     this.emit('game:voteUpdate', {
       votes: this.votes,
@@ -577,7 +620,7 @@ class GameEngine extends EventEmitter {
 
     const aliveCount = this.getAlivePlayers().length;
     if (Object.keys(this.votes).length >= aliveCount) {
-      this.checkEarlyPhaseAdvance(PHASES.VOTING);
+      this.checkEarlyPhaseAdvance(this.phase);
     }
 
     return { success: true };
@@ -696,6 +739,19 @@ class GameEngine extends EventEmitter {
         this.submitHunterRevenge(this.pendingHunterRevenge.id, targetId);
       }
     }, BotAI.getActionDelay(2000, 3500));
+  }
+
+  handleBotMayorVotes() {
+    const livingBots = this.getAlivePlayers().filter(p => p.isBot);
+    livingBots.forEach((bot, idx) => {
+      this.setTimeoutSafe(() => {
+        if (this.phase !== PHASES.MAYOR_ELECTION) return;
+        const targetId = BotAI.makeMayorVote(bot, this.getAlivePlayers(), this.votes);
+        if (targetId) {
+          this.submitDayVote(bot.id, targetId);
+        }
+      }, BotAI.getActionDelay(1500, 5000) + (idx * 400));
+    });
   }
 
   handleBotDayVotes() {
@@ -828,11 +884,53 @@ class GameEngine extends EventEmitter {
     }
   }
 
+  resolveMayorElection() {
+    const voteCounts = this.getVoteCounts();
+    const alive = this.getAlivePlayers();
+
+    let maxVotes = 0;
+    let topCandidates = [];
+
+    for (const p of alive) {
+      const count = voteCounts[p.id] || 0;
+      if (count > maxVotes) {
+        maxVotes = count;
+        topCandidates = [p];
+      } else if (count === maxVotes && count > 0) {
+        topCandidates.push(p);
+      }
+    }
+
+    // Fallback to random living player if everyone skipped
+    if (topCandidates.length === 0 && alive.length > 0) {
+      topCandidates = alive;
+    }
+
+    const elected = topCandidates.length > 0
+      ? topCandidates[Math.floor(Math.random() * topCandidates.length)]
+      : null;
+
+    this.players.forEach(p => { p.isMayor = false; });
+    if (elected) {
+      elected.isMayor = true;
+      this.mayorId = elected.id;
+    }
+    this.mayorElectionDone = true;
+
+    this.emit('game:mayorElected', {
+      mayor: elected ? { id: elected.id, name: elected.name } : null,
+      voteCounts
+    });
+
+    this.setPhase(PHASES.DISCUSSION);
+  }
+
   resolveVotingExecution() {
     const voteCounts = {};
-    for (const targetId of Object.values(this.votes)) {
+    for (const [voterId, targetId] of Object.entries(this.votes)) {
       if (targetId !== 'skip') {
-        voteCounts[targetId] = (voteCounts[targetId] || 0) + 1;
+        const weight = this.getVoteWeight(voterId);
+        voteCounts[targetId] = Math.round(((voteCounts[targetId] || 0) + weight) * 10) / 10;
       }
     }
 
@@ -948,12 +1046,15 @@ class GameEngine extends EventEmitter {
   }
 
   getPublicPlayers() {
+    const counts = this.getVoteCounts();
     return this.players.map(p => ({
       id: p.id,
       name: p.name,
       avatar: p.avatar,
       isAlive: p.isAlive,
       isBot: p.isBot,
+      isMayor: !!p.isMayor,
+      votesReceived: counts[p.id] || 0,
       seatIndex: p.seatIndex,
       // Only reveal role if game is over or player is dead (configurable)
       role: (this.phase === PHASES.GAME_OVER || !p.isAlive) ? p.role : null,
@@ -970,6 +1071,8 @@ class GameEngine extends EventEmitter {
       phaseTimeRemaining: this.phaseTimeRemaining,
       players: this.getPublicPlayers(),
       votes: this.votes,
+      voteCounts: this.getVoteCounts(),
+      mayorId: this.mayorId,
       loversBound: this.loversBound
     };
   }

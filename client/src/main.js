@@ -266,10 +266,28 @@ class App {
       }
     });
 
+    this.gameClient.on('game:mayorElected', ({ mayor }) => {
+      console.log('[App] Mayor elected:', mayor);
+      if (mayor) {
+        this.soundSynth.votingGong();
+        if (this.gameState && this.gameState.players) {
+          this.gameState.players.forEach(p => {
+            p.isMayor = (p.id === mayor.id);
+          });
+          this.uiManager.updatePlayers(this.gameState.players);
+          if (this.threeScene) {
+            this.threeScene.updatePlayers(this.gameState.players);
+          }
+        }
+        this.uiManager.showToast(`👑 ${mayor.name} đắc cử Trưởng Làng (phiếu bầu = 1.5 phiếu)!`, 'warning');
+        this.uiManager.chat.addSystemMessage(`👑 ${mayor.name} đã được bầu làm Trưởng Làng! Phiếu bầu của Trưởng Làng có giá trị 1.5 phiếu.`, 'warning');
+      }
+    });
+
     this.gameClient.on('game:voteUpdate', ({ votes, voteCounts }) => {
       console.log('[App] Vote update:', votes, voteCounts);
 
-      // Update player cards with vote count badges
+      // Update player cards & 3D head badges with vote count
       if (this.gameState && this.gameState.players) {
         this.gameState.players.forEach(p => {
           p.votesReceived = voteCounts ? (voteCounts[p.id] || 0) : 0;
@@ -277,9 +295,12 @@ class App {
         this.uiManager.updatePlayers(this.gameState.players);
       }
 
-      // Play 3D vote trajectory arrows
-      if (this.threeScene && votes) {
-        this.threeScene.applyVotes(votes);
+      // Update 3D vote count badges & pointing animations
+      if (this.threeScene) {
+        this.threeScene.updateVoteCounts(voteCounts);
+        if (votes) {
+          this.threeScene.applyVotes(votes);
+        }
       }
     });
 

@@ -33,6 +33,8 @@ export class ThreeScene {
 
     this.scene = null;
     this.camera = null;
+    this.selfCamera = null;
+    this.selfPipContainer = null;
     this.renderer = null;
     this.controls = null;
 
@@ -43,6 +45,7 @@ export class ThreeScene {
     this.localPlayerId = null;
     this.localRole = null;
     this.currentPhase = 'LOBBY';
+    this.lastSeatLayoutCount = 0;
     this.lastVotesSignature = new Map(); // voterId -> targetId
 
     this.playerClickCallbacks = [];
@@ -74,9 +77,10 @@ export class ThreeScene {
     // 1. Scene
     this.scene = new THREE.Scene();
 
-    // 2. Camera
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 300);
+    // 2. Camera + Top-Left Self-View PiP Camera
+    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.2, 300);
     this.camera.position.set(0, 7.5, 13.5);
+    this.selfCamera = new THREE.PerspectiveCamera(42, 1.25, 0.1, 100);
 
     // 3. WebGL Renderer
     this.renderer = new THREE.WebGLRenderer({
@@ -109,6 +113,10 @@ export class ThreeScene {
 
     // 4. Sub-systems
     this.environment = new Environment(this.scene);
+    // Soft sky-ground fill light so 3D faces & folds look smooth and sculpted
+    this.hemiLight = new THREE.HemisphereLight(0x88aaff, 0x3b2616, 0.35);
+    this.scene.add(this.hemiLight);
+
     this.campfire = new Campfire(this.scene);
     this.voteEffects = new VoteEffects(this.scene);
     this.controls = new CameraController(this.camera, this.renderer.domElement);
@@ -219,7 +227,30 @@ export class ThreeScene {
   }
 
   /**
+   * Register the DOM element whose screen rect hosts the top-left Self-View 3D PiP.
+   * @param {HTMLElement} element
+   */
+  setSelfPipElement(element) {
+    this.selfPipContainer = element;
+  }
+
+  /**
+   * Update live vote count badges above players' heads.
+   * @param {Object} voteCounts - Map of targetId -> weighted vote count
+   */
+  updateVoteCounts(voteCounts) {
+    const counts = voteCounts || {};
+    for (const [id, avatar] of this.avatars.entries()) {
+      const nextCount = counts[id] || 0;
+      if (avatar.player.votesReceived !== nextCount) {
+        avatar.updateData({ votesReceived: nextCount });
+      }
+    }
+  }
+
+  /**
    * Syncs the scene player avatars with an updated players array from server state.
+   * Dynamically arranges seats into a balanced 360-degree circle for any player count!
    * @param {Array<Object>} players - List of player objects
    */
   updatePlayers(players) {
@@ -236,16 +267,24 @@ export class ThreeScene {
       }
     }
 
-    // 2. Add new players or update existing
-    players.forEach((p, idx) => {
-      let avatar = this.avatars.get(p.id);
+    // 2. Dynamically redistribute seats evenly around 360 degrees if player count changed
+    const targetSeatCount = Math.max(4, players.length);
+    if (this.environment && this.lastSeatLayoutCount !== targetSeatCount && players.length > 0) {
+      this.environment.layoutSeats(targetSeatCount);
+      this.lastSeatLayoutCount = targetSeatCount;
+    }
 
+    // 3. Add new players or update existing & re-seat cleanly in balanced order
+    players.forEach((p, idx) => {
+      const seat = this.environment.seats[idx % this.environment.seats.length];
+      if (seat) seat.playerId = p.id;
+
+      let avatar = this.avatars.get(p.id);
       if (!avatar) {
-        // Assign circular wooden seat
-        const seat = this.environment.assignSeat(p.id, p.seatIndex !== undefined ? p.seatIndex : idx);
         avatar = new PlayerAvatar(p, seat, this.scene);
         this.avatars.set(p.id, avatar);
       } else {
+        if (seat) avatar.setSeat(seat);
         avatar.updateData(p);
       }
     });
@@ -339,6 +378,9 @@ export class ThreeScene {
     } else if (phase === 'DAY_ANNOUNCEMENT') {
       this.setTimeOfDay('dawn', 3000);
       this.clearVotes();
+    } else if (phase === 'MAYOR_ELECTION') {
+      this.setTimeOfDay('dawn', 1800);
+      this.clearVotes();
     } else if (phase === 'DISCUSSION') {
       this.setTimeOfDay('day', 2000);
       this.clearVotes();
@@ -402,6 +444,9 @@ export class ThreeScene {
     this.lastVotesSignature.clear();
     for (const avatar of this.avatars.values()) {
       avatar.clearPointing();
+      if (avatar.player.votesReceived) {
+        avatar.updateData({ votesReceived: 0 });
+      }
     }
   }
 
@@ -491,8 +536,60 @@ export class ThreeScene {
       this.voteEffects.update(delta, elapsed);
     }
 
-    // 6. Render Scene
+    // 6. Render Main Scene Pass (Full Viewport)
+    const width = this.container ? (this.container.clientWidth || window.innerWidth) : 800;
+    const height = this.container ? (this.container.clientHeight || window.innerHeight) : 600;
+    this.renderer.setViewport(0, 0, width, height);
+    this.renderer.setScissor(0, 0, width, height);
+    this.renderer.setScissorTest(false);
     this.renderer.render(this.scene, this.camera);
+
+    // 7. Render Top-Left Self-View PiP Pass (Own character portrait!)
+    this._renderSelfPipPass(width, height);
+  }
+
+  _renderSelfPipPass(canvasWidth, canvasHeight) {
+    if (!this.selfPipContainer || !this.localPlayerId || !this.selfCamera) return;
+    const localAvatar = this.avatars.get(this.localPlayerId);
+    if (!localAvatar || !localAvatar.seat) return;
+
+    const rect = this.selfPipContainer.getBoundingClientRect();
+    if (rect.width <= 10 || rect.height <= 10) return;
+
+    const canvasRect = this.renderer.domElement.getBoundingClientRect();
+    const x = Math.round(rect.left - canvasRect.left);
+    const y = Math.round(canvasRect.bottom - rect.bottom);
+    const w = Math.round(rect.width);
+    const h = Math.round(rect.height);
+    if (w <= 0 || h <= 0) return;
+
+    // Position selfCamera in front of local player's seat looking warmly at their character
+    const seatPos = localAvatar.seat.position;
+    const toFire = new THREE.Vector3(-seatPos.x, 0, -seatPos.z).normalize();
+    const side = new THREE.Vector3(-toFire.z, 0, toFire.x);
+
+    this.selfCamera.aspect = w / h;
+    this.selfCamera.updateProjectionMatrix();
+    this.selfCamera.position.set(
+      seatPos.x + toFire.x * 1.95 + side.x * 0.35,
+      seatPos.y + 0.92,
+      seatPos.z + toFire.z * 1.95 + side.z * 0.35
+    );
+    this.selfCamera.lookAt(seatPos.x, seatPos.y + 0.56, seatPos.z);
+
+    // Reveal local avatar strictly for this PiP render pass
+    localAvatar.setPiPVisible(true);
+
+    this.renderer.setScissorTest(true);
+    this.renderer.setViewport(x, y, w, h);
+    this.renderer.setScissor(x, y, w, h);
+    this.renderer.clearDepth();
+    this.renderer.render(this.scene, this.selfCamera);
+
+    // Restore hidden main-pass state
+    localAvatar.setPiPVisible(false);
+    this.renderer.setScissorTest(false);
+    this.renderer.setViewport(0, 0, canvasWidth, canvasHeight);
   }
 
   /**

@@ -85,13 +85,13 @@ export class Campfire {
       const scaleY = 0.16 + Math.random() * 0.12;
       const scaleZ = 0.24 + Math.random() * 0.14;
 
-      const stoneGeo = new THREE.DodecahedronGeometry(1, 0);
+      const stoneGeo = new THREE.IcosahedronGeometry(0.9, 2);
       const stoneShade = 0x55504a + Math.floor((Math.random() - 0.5) * 0x111111);
       const stoneMat = new THREE.MeshStandardMaterial({
         color: stoneShade,
-        roughness: 0.9,
-        metalness: 0.1,
-        flatShading: true
+        roughness: 0.85,
+        metalness: 0.05,
+        flatShading: false
       });
 
       const stone = new THREE.Mesh(stoneGeo, stoneMat);
@@ -115,12 +115,12 @@ export class Campfire {
     const logRadius = 0.11;
     const logLength = 1.4;
 
-    const logGeo = new THREE.CylinderGeometry(logRadius * 0.85, logRadius * 1.15, logLength, 6);
+    const logGeo = new THREE.CylinderGeometry(logRadius * 0.88, logRadius * 1.12, logLength, 14);
     const logMat = new THREE.MeshStandardMaterial({
       color: 0x3d2314,
-      roughness: 0.95,
-      metalness: 0.05,
-      flatShading: true
+      roughness: 0.9,
+      metalness: 0.04,
+      flatShading: false
     });
 
     for (let i = 0; i < logCount; i++) {
@@ -162,8 +162,8 @@ export class Campfire {
     this.flamesGroup = new THREE.Group();
     this.flamesGroup.position.set(0, 0.18, 0);
 
-    // Inner bright yellow flame
-    const innerGeo = new THREE.ConeGeometry(0.35, 1.1, 6);
+    // Inner bright yellow flame (smooth organic cone)
+    const innerGeo = new THREE.ConeGeometry(0.34, 1.05, 16);
     const innerMat = new THREE.MeshBasicMaterial({
       color: 0xfff066,
       transparent: true,
@@ -171,12 +171,12 @@ export class Campfire {
       blending: THREE.AdditiveBlending
     });
     const innerFlame = new THREE.Mesh(innerGeo, innerMat);
-    innerFlame.position.y = 0.55;
+    innerFlame.position.y = 0.52;
     this.flamesGroup.add(innerFlame);
     this.flameMeshes.push({ mesh: innerFlame, baseScale: 1.0, speed: 12.0, phase: 0.0 });
 
     // Mid vibrant orange flame
-    const midGeo = new THREE.ConeGeometry(0.55, 1.5, 7);
+    const midGeo = new THREE.ConeGeometry(0.54, 1.45, 16);
     const midMat = new THREE.MeshBasicMaterial({
       color: 0xff6b08,
       transparent: true,
@@ -184,12 +184,12 @@ export class Campfire {
       blending: THREE.AdditiveBlending
     });
     const midFlame = new THREE.Mesh(midGeo, midMat);
-    midFlame.position.y = 0.7;
+    midFlame.position.y = 0.68;
     this.flamesGroup.add(midFlame);
     this.flameMeshes.push({ mesh: midFlame, baseScale: 1.0, speed: 8.5, phase: 1.5 });
 
     // Outer warm red flickering flame
-    const outerGeo = new THREE.ConeGeometry(0.75, 1.8, 8);
+    const outerGeo = new THREE.ConeGeometry(0.72, 1.75, 16);
     const outerMat = new THREE.MeshBasicMaterial({
       color: 0xd92d07,
       transparent: true,
@@ -197,13 +197,13 @@ export class Campfire {
       blending: THREE.AdditiveBlending
     });
     const outerFlame = new THREE.Mesh(outerGeo, outerMat);
-    outerFlame.position.y = 0.85;
+    outerFlame.position.y = 0.82;
     this.flamesGroup.add(outerFlame);
     this.flameMeshes.push({ mesh: outerFlame, baseScale: 1.0, speed: 6.0, phase: 3.0 });
 
     // Secondary dancing flame tongues
     for (let k = 0; k < 3; k++) {
-      const tongueGeo = new THREE.ConeGeometry(0.22, 0.9, 5);
+      const tongueGeo = new THREE.ConeGeometry(0.22, 0.88, 12);
       const tongueMat = new THREE.MeshBasicMaterial({
         color: k % 2 === 0 ? 0xff9900 : 0xff4400,
         transparent: true,

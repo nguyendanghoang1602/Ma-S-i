@@ -279,3 +279,51 @@ test('GameEngine - Daytime voting tie results in no execution', () => {
 
   engine.destroy();
 });
+
+test('GameEngine - First morning Mayor election and 1.5x Mayor vote weight', () => {
+  const engine = new GameEngine('ROOM_MAYOR');
+  const players = [
+    { id: 'p1', name: 'Player 1', isBot: false },
+    { id: 'p2', name: 'Player 2', isBot: false },
+    { id: 'p3', name: 'Player 3', isBot: false },
+    { id: 'p4', name: 'Player 4', isBot: false }
+  ];
+
+  engine.startGame(players, {
+    [ROLES.WEREWOLF]: 1,
+    [ROLES.VILLAGER]: 3
+  });
+
+  // First morning transitions from DAY_ANNOUNCEMENT timeout -> MAYOR_ELECTION
+  engine.phase = PHASES.DAY_ANNOUNCEMENT;
+  engine.onPhaseTimeout();
+  assert.strictEqual(engine.phase, PHASES.MAYOR_ELECTION);
+
+  // Vote p1 as Mayor
+  engine.submitDayVote('p2', 'p1');
+  engine.submitDayVote('p3', 'p1');
+  engine.submitDayVote('p4', 'p2');
+  engine.resolveMayorElection();
+
+  const mayor = engine.getPlayer('p1');
+  assert.strictEqual(mayor.isMayor, true);
+  assert.strictEqual(engine.mayorId, 'p1');
+  assert.strictEqual(engine.mayorElectionDone, true);
+  assert.strictEqual(engine.phase, PHASES.DISCUSSION);
+
+  // Now in VOTING phase: p1 (Mayor, 1.5) votes p3, while p2 (1.0) votes p4 -> p3 has 1.5 vs 1.0!
+  engine.phase = PHASES.VOTING;
+  engine.votes = {};
+  engine.submitDayVote('p1', 'p3');
+  engine.submitDayVote('p2', 'p4');
+
+  const counts = engine.getVoteCounts();
+  assert.strictEqual(counts.p3, 1.5);
+  assert.strictEqual(counts.p4, 1);
+
+  engine.setPhase(PHASES.EXECUTION);
+  assert.strictEqual(engine.getPlayer('p3').isAlive, false);
+  assert.strictEqual(engine.getPlayer('p4').isAlive, true);
+
+  engine.destroy();
+});

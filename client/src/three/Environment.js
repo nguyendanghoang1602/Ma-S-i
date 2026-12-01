@@ -108,54 +108,75 @@ export class Environment {
     this.group.add(grassRing);
   }
 
-  createSeatingLogs() {
-    this.seatsGroup = new THREE.Group();
-    this.seatsGroup.name = 'SeatingLogs';
+  createSeatingLogs(seatCount = SCENE_CONFIG.SEATING_CAPACITY) {
+    if (!this.seatsGroup) {
+      this.seatsGroup = new THREE.Group();
+      this.seatsGroup.name = 'SeatingLogs';
+      this.group.add(this.seatsGroup);
+    }
 
-    const count = SCENE_CONFIG.SEATING_CAPACITY;
-    const radius = SCENE_CONFIG.SEATING_RADIUS;
+    this.layoutSeats(seatCount);
+  }
+
+  /**
+   * Dynamically arranges wooden seating logs in a perfectly balanced 360-degree circle
+   * for any number of players (4..16).
+   * @param {number} count
+   */
+  layoutSeats(count) {
+    const safeCount = Math.max(4, Math.min(SCENE_CONFIG.SEATING_CAPACITY, count || SCENE_CONFIG.SEATING_CAPACITY));
+
+    // Preserve previous playerId assignments by seat index if resizing
+    const prevAssignments = this.seats.map(s => s.playerId);
+
+    // Clear existing log meshes
+    while (this.seatsGroup.children.length > 0) {
+      this.seatsGroup.remove(this.seatsGroup.children[0]);
+    }
+    this.seats = [];
+
+    // Adapt circle radius smoothly for player count so circle stays cozy & balanced
+    const radius = safeCount <= 6 ? 4.6 : (safeCount <= 10 ? 5.2 : 5.8);
 
     const logGeo = new THREE.CylinderGeometry(
       SCENE_CONFIG.LOG_RADIUS,
-      SCENE_CONFIG.LOG_RADIUS * 1.05,
+      SCENE_CONFIG.LOG_RADIUS * 1.03,
       SCENE_CONFIG.LOG_LENGTH,
-      8
+      16
     );
     const logMat = new THREE.MeshStandardMaterial({
-      color: 0x4a2e1b,
-      roughness: 0.88,
-      flatShading: true
+      color: 0x4f321e,
+      roughness: 0.85,
+      flatShading: false
     });
 
     const cutEndMat = new THREE.MeshStandardMaterial({
-      color: 0xd4a373,
-      roughness: 0.75,
-      flatShading: true
+      color: 0xd9ad7c,
+      roughness: 0.72,
+      flatShading: false
     });
 
     const materials = [logMat, cutEndMat, cutEndMat];
+    const stumpGeo = new THREE.CylinderGeometry(0.11, 0.13, SCENE_CONFIG.LOG_HEIGHT, 12);
 
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2;
+    for (let i = 0; i < safeCount; i++) {
+      // Start at bottom/front (+Z) and space evenly around full 360 circle
+      const angle = (i / safeCount) * Math.PI * 2 + Math.PI / 2;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
 
       const seatContainer = new THREE.Group();
       seatContainer.position.set(x, 0, z);
 
-      // Facing the campfire: log sits horizontally perpendicular to radius
       const log = new THREE.Mesh(logGeo, materials);
       log.rotation.z = Math.PI / 2;
       log.position.y = SCENE_CONFIG.LOG_HEIGHT;
       log.castShadow = true;
       log.receiveShadow = true;
 
-      // Rotate seatContainer so it faces campfire (center)
       seatContainer.rotation.y = -angle + Math.PI / 2;
       seatContainer.add(log);
 
-      // Small wooden stump supports under each end
-      const stumpGeo = new THREE.CylinderGeometry(0.12, 0.14, SCENE_CONFIG.LOG_HEIGHT, 6);
       const stump1 = new THREE.Mesh(stumpGeo, logMat);
       stump1.position.set(-SCENE_CONFIG.LOG_LENGTH * 0.35, SCENE_CONFIG.LOG_HEIGHT * 0.5, 0);
       stump1.castShadow = true;
@@ -169,7 +190,6 @@ export class Environment {
       seatContainer.add(stump1);
       seatContainer.add(stump2);
 
-      // Position where player avatar will sit
       const sitPosition = new THREE.Vector3(x, SCENE_CONFIG.LOG_HEIGHT + 0.38, z);
       const lookAtCenterAngle = Math.atan2(-x, -z);
 
@@ -178,13 +198,11 @@ export class Environment {
         position: sitPosition,
         rotationY: lookAtCenterAngle,
         container: seatContainer,
-        playerId: null
+        playerId: prevAssignments[i] || null
       });
 
       this.seatsGroup.add(seatContainer);
     }
-
-    this.group.add(this.seatsGroup);
   }
 
   createForest() {
@@ -220,13 +238,13 @@ export class Environment {
   buildPineTree() {
     const tree = new THREE.Group();
 
-    // Trunk
+    // Trunk (smooth)
     const trunkHeight = 1.6 + Math.random() * 0.6;
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, trunkHeight, 5);
+    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, trunkHeight, 10);
     const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x362215,
-      roughness: 0.95,
-      flatShading: true
+      color: 0x3b2618,
+      roughness: 0.9,
+      flatShading: false
     });
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
     trunk.position.y = trunkHeight / 2;
@@ -234,20 +252,20 @@ export class Environment {
     trunk.receiveShadow = true;
     tree.add(trunk);
 
-    // 3 Tiers of foliage cones
-    const foliageColors = [0x122919, 0x1a3822, 0x17331e, 0x0e2114];
-    const tiers = 3;
-    let tierY = trunkHeight * 0.75;
-    let coneRadius = 1.7;
-    let coneHeight = 1.9;
+    // 4 Tiers of smooth rounded foliage cones
+    const foliageColors = [0x15301d, 0x1d4026, 0x193821, 0x112718];
+    const tiers = 4;
+    let tierY = trunkHeight * 0.72;
+    let coneRadius = 1.75;
+    let coneHeight = 1.75;
 
     for (let t = 0; t < tiers; t++) {
-      const coneGeo = new THREE.ConeGeometry(coneRadius, coneHeight, 5);
+      const coneGeo = new THREE.ConeGeometry(coneRadius, coneHeight, 14);
       const folColor = foliageColors[(t + Math.floor(Math.random() * 2)) % foliageColors.length];
       const coneMat = new THREE.MeshStandardMaterial({
         color: folColor,
-        roughness: 0.9,
-        flatShading: true
+        roughness: 0.85,
+        flatShading: false
       });
       const foliage = new THREE.Mesh(coneGeo, coneMat);
       foliage.position.y = tierY + coneHeight * 0.5;
@@ -300,13 +318,13 @@ export class Environment {
   }
 
   buildRock() {
-    const geo = new THREE.DodecahedronGeometry(1, 0);
-    const gray = 0x47494d + Math.floor((Math.random() - 0.5) * 0x161616);
+    const geo = new THREE.IcosahedronGeometry(0.95, 2);
+    const gray = 0x4b4e54 + Math.floor((Math.random() - 0.5) * 0x141414);
     const mat = new THREE.MeshStandardMaterial({
       color: gray,
-      roughness: 0.92,
-      metalness: 0.08,
-      flatShading: true
+      roughness: 0.88,
+      metalness: 0.05,
+      flatShading: false
     });
 
     const mesh = new THREE.Mesh(geo, mat);
@@ -560,11 +578,11 @@ export class Environment {
   }
 
   createCelestialBodies() {
-    // 1. Moon
+    // 1. Smooth Glowing Full Moon
     const moonGroup = new THREE.Group();
-    const moonGeo = new THREE.DodecahedronGeometry(2.8, 1);
+    const moonGeo = new THREE.SphereGeometry(2.8, 24, 24);
     const moonMat = new THREE.MeshBasicMaterial({
-      color: 0xd6e5ff
+      color: 0xe3eeff
     });
     this.moonMesh = new THREE.Mesh(moonGeo, moonMat);
     moonGroup.position.set(-30, 45, -40);

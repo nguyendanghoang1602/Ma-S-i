@@ -227,6 +227,24 @@ class BotAI {
   }
 
   /**
+   * Bot decision for Day 1 MAYOR_ELECTION phase
+   */
+  static makeMayorVote(bot, alivePlayers, currentVotes = {}) {
+    if (!alivePlayers || alivePlayers.length === 0) return null;
+    // Werewolves slightly prefer running or supporting fellow wolves
+    if (bot.role === ROLES.WEREWOLF) {
+      const wolves = alivePlayers.filter(p => p.role === ROLES.WEREWOLF);
+      if (wolves.length > 0 && Math.random() < 0.7) {
+        return wolves[Math.floor(Math.random() * wolves.length)].id;
+      }
+    }
+    // 25% chance to vote for self, otherwise pick a candidate (preferring leading candidates)
+    if (Math.random() < 0.25) return bot.id;
+    const pick = alivePlayers[Math.floor(Math.random() * alivePlayers.length)];
+    return pick.id;
+  }
+
+  /**
    * Bot decision for Day VOTING phase
    */
   static makeDayVote(bot, alivePlayers, currentVotes = {}, memory = {}) {

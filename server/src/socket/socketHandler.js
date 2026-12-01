@@ -58,6 +58,10 @@ function setupSocketHandlers(io, roomManager) {
       io.to(room.id).emit(SOCKET_EVENTS.GAME_DAY_ANNOUNCEMENT, data);
     });
 
+    engine.on('game:mayorElected', (data) => {
+      io.to(room.id).emit(SOCKET_EVENTS.GAME_MAYOR_ELECTED, data);
+    });
+
     engine.on('game:voteUpdate', (data) => {
       io.to(room.id).emit(SOCKET_EVENTS.GAME_VOTE_UPDATE, data);
     });

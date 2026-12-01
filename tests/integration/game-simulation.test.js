@@ -341,11 +341,22 @@ test('Simulation - Full Automated Werewolf Match with 6 Bots from start to finis
           const winCheck = RoleSystem.checkWinCondition(engine.players, engine.loversBound);
           if (winCheck.gameOver) {
             engine.endGame(winCheck);
+          } else if (!engine.mayorElectionDone) {
+            engine.setPhase(PHASES.MAYOR_ELECTION);
           } else {
             engine.setPhase(PHASES.DISCUSSION);
           }
         }
         break;
+
+      case PHASES.MAYOR_ELECTION: {
+        for (const p of alive) {
+          const target = BotAI.makeMayorVote(p, alive, engine.votes);
+          if (target) engine.submitDayVote(p.id, target);
+        }
+        engine.resolveMayorElection();
+        break;
+      }
 
       case PHASES.HUNTER_REVENGE: {
         if (engine.pendingHunterRevenge) {
@@ -356,6 +367,8 @@ test('Simulation - Full Automated Werewolf Match with 6 Bots from start to finis
         const winCheck = RoleSystem.checkWinCondition(engine.players, engine.loversBound);
         if (winCheck.gameOver) {
           engine.endGame(winCheck);
+        } else if (!engine.mayorElectionDone) {
+          engine.setPhase(PHASES.MAYOR_ELECTION);
         } else {
           engine.setPhase(PHASES.DISCUSSION);
         }

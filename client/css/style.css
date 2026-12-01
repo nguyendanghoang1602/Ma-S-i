@@ -80,6 +80,7 @@ html, body {
 
 /* Make interactive components receive pointer events */
 .top-hud-bar,
+.self-view-pip,
 .player-list-container,
 .chat-box-container,
 .lobby-container,
@@ -87,6 +88,98 @@ html, body {
 .victory-screen,
 .phase-banner {
   pointer-events: auto;
+}
+
+/* =========================================================
+   TOP-LEFT SELF-VIEW 3D PIP (Góc nhìn bản thân)
+   ========================================================= */
+.self-view-pip {
+  position: fixed;
+  top: 76px;
+  left: 20px;
+  width: 210px;
+  background: transparent;
+  border: 1.5px solid var(--gold-primary);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), 0 0 15px rgba(212, 175, 55, 0.2);
+  overflow: hidden;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+}
+
+.self-view-pip.dead {
+  border-color: var(--crimson-werewolf);
+  filter: grayscale(0.5);
+}
+
+.self-pip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: rgba(12, 9, 16, 0.9);
+  border-bottom: 1px solid rgba(212, 175, 55, 0.3);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--gold-primary);
+}
+
+.self-pip-mayor {
+  background: linear-gradient(135deg, #ffd166, #f4a261);
+  color: #1a120b;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.self-pip-viewport {
+  position: relative;
+  width: 100%;
+  height: 138px;
+  background: transparent;
+}
+
+.self-pip-votes {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(210, 32, 48, 0.92);
+  border: 1px solid #ffd166;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 10px;
+}
+
+.self-pip-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: rgba(12, 9, 16, 0.92);
+  border-top: 1px solid rgba(212, 175, 55, 0.25);
+  gap: 6px;
+}
+
+.self-pip-name {
+  font-family: var(--font-title);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.self-pip-role {
+  font-size: 10px;
+  color: var(--amber-campfire);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* Hidden utility */

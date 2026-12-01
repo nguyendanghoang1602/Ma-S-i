@@ -72,6 +72,14 @@ assert(env.targetPreset.name === 'day', 'Target preset set to day');
 env.update(0.5, 2.0);
 env.update(0.6, 2.6);
 assert(env.transitionProgress === 1.0, 'Transition completed');
+// Test balanced dynamic circle seating for 6 players
+env.layoutSeats(6);
+assert(env.seats.length === 6, 'Dynamic layoutSeats(6) generates 6 balanced seats');
+const angle0 = Math.atan2(env.seats[0].position.z, env.seats[0].position.x);
+const angle3 = Math.atan2(env.seats[3].position.z, env.seats[3].position.x);
+const dotOpposite = env.seats[0].position.x * env.seats[3].position.x + env.seats[0].position.z * env.seats[3].position.z;
+assert(dotOpposite < 0, 'Opposite seats in 6-player circle face each other across the fire');
+env.layoutSeats(16); // Restore 16 for remaining checks
 console.log('  ✅ Environment verified.');
 
 // 4. PlayerAvatar Verification
@@ -135,8 +143,15 @@ assert(avatar.isPointing === false, 'Avatar pointing cleared');
 
 avatar.setIsLocalPlayer(true);
 assert(avatar.aliveModelGroup.visible === false, 'Local player avatar hidden for unobstructed first-person POV');
+avatar.setPiPVisible(true);
+assert(avatar.aliveModelGroup.visible === true, 'Local player avatar revealed during top-left Self-View PiP pass');
+avatar.setPiPVisible(false);
 avatar.setIsLocalPlayer(false);
 assert(avatar.aliveModelGroup.visible === true, 'Non-local avatar visible again');
+
+avatar.updateData({ votesReceived: 2.5, isMayor: true });
+assert(avatar.player.votesReceived === 2.5, 'Vote count (including 1.5 mayor weight) stored on avatar');
+assert(avatar.player.isMayor === true, 'Mayor status stored on avatar');
 console.log('  ✅ PlayerAvatar verified.');
 
 // 4b. CameraController Fixed Seat POV Verification
@@ -192,6 +207,8 @@ assert(typeof ThreeScene === 'function', 'ThreeScene is a class constructor');
 const requiredMethods = [
   'init',
   'setLocalPlayer',
+  'setSelfPipElement',
+  'updateVoteCounts',
   'updatePlayers',
   'setTimeOfDay',
   'highlightPlayer',

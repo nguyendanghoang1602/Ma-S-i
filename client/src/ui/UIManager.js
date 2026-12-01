@@ -75,6 +75,21 @@ export class UIManager {
 
       <!-- Center & Side UI Mounts -->
       <main id="ui-main-overlay" class="ui-main-overlay">
+        <!-- Top-Left Personal Self View (Góc nhìn bản thân) -->
+        <aside id="self-view-pip" class="self-view-pip hidden">
+          <div class="self-pip-header">
+            <span class="self-pip-tag">🎭 BẢN THÂN</span>
+            <span class="self-pip-mayor hidden" id="self-pip-mayor" title="Trưởng Làng (1.5 phiếu)">👑 1.5x</span>
+          </div>
+          <div class="self-pip-viewport" id="self-pip-viewport">
+            <span class="self-pip-votes hidden" id="self-pip-votes">⚖️ 0 phiếu</span>
+          </div>
+          <div class="self-pip-footer">
+            <span class="self-pip-name" id="self-pip-name">Bạn</span>
+            <span class="self-pip-role" id="self-pip-role">Chờ chia vai</span>
+          </div>
+        </aside>
+
         <div id="lobby-mount"></div>
         <div id="player-list-mount"></div>
         <div id="action-dialogs-mount"></div>
@@ -124,6 +139,49 @@ export class UIManager {
 
   setThreeScene(threeScene) {
     this.threeScene = threeScene;
+    if (this.threeScene && typeof this.threeScene.setSelfPipElement === 'function') {
+      const slot = this.rootEl?.querySelector('#self-pip-viewport');
+      if (slot) this.threeScene.setSelfPipElement(slot);
+    }
+  }
+
+  updateSelfViewPip(playerData = this.localPlayer) {
+    const pip = this.rootEl?.querySelector('#self-view-pip');
+    if (!pip) return;
+    if (!playerData || !playerData.id) {
+      pip.classList.add('hidden');
+      return;
+    }
+
+    pip.classList.remove('hidden');
+    const nameEl = pip.querySelector('#self-pip-name');
+    const roleEl = pip.querySelector('#self-pip-role');
+    const mayorEl = pip.querySelector('#self-pip-mayor');
+    const votesEl = pip.querySelector('#self-pip-votes');
+
+    if (nameEl) nameEl.textContent = playerData.name || 'Bạn';
+    if (roleEl) {
+      const role = playerData.role || this.localPlayer?.role;
+      if (role && role !== 'UNKNOWN') {
+        const details = this.actionDialogs._getRoleDetails(role);
+        roleEl.textContent = `${details.icon} ${details.name}`;
+      } else {
+        roleEl.textContent = 'Đang chờ...';
+      }
+    }
+    if (mayorEl) {
+      mayorEl.classList.toggle('hidden', !playerData.isMayor);
+    }
+    if (votesEl) {
+      const votes = Number(playerData.votesReceived) || 0;
+      if (votes > 0) {
+        votesEl.textContent = `⚖️ ${votes} phiếu`;
+        votesEl.classList.remove('hidden');
+      } else {
+        votesEl.classList.add('hidden');
+      }
+    }
+    pip.classList.toggle('dead', playerData.isAlive === false);
   }
 
   _bindHudBarEvents() {
@@ -164,6 +222,7 @@ export class UIManager {
     if (player && player.role) {
       this.setRole(player.role);
     }
+    this.updateSelfViewPip(player);
   }
 
   setRole(role) {
@@ -185,6 +244,7 @@ export class UIManager {
     } else {
       badge.classList.add('hidden');
     }
+    this.updateSelfViewPip(this.localPlayer);
   }
 
   setRoomCode(code) {
@@ -223,8 +283,17 @@ export class UIManager {
       }
     }
 
-    // Update action buttons on player list if voting phase
-    if (phase === 'VOTING') {
+    // Update action buttons on player list for Mayor Election or Execution Voting
+    if (phase === 'MAYOR_ELECTION') {
+      this.playerList.setActionContext({
+        type: 'mayor',
+        excludeSelf: false,
+        onSelect: (target) => {
+          this.callbacks.onCastVote?.(target.id);
+          this.showToast(`👑 Đã bầu ${target.name} làm Trưởng Làng!`, 'info');
+        }
+      });
+    } else if (phase === 'VOTING') {
       this.playerList.setActionContext({
         type: 'vote',
         excludeSelf: true,
@@ -240,6 +309,13 @@ export class UIManager {
 
   updatePlayers(players) {
     this.playerList.updatePlayers(players);
+    if (this.localPlayer?.id && Array.isArray(players)) {
+      const me = players.find(p => p.id === this.localPlayer.id);
+      if (me) {
+        this.localPlayer = { ...this.localPlayer, ...me, role: this.localPlayer.role || me.role };
+        this.updateSelfViewPip(this.localPlayer);
+      }
+    }
     if (this.threeScene && this.threeScene.updatePlayers) {
       this.threeScene.updatePlayers(players);
     }

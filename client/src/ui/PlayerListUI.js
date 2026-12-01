@@ -136,6 +136,7 @@ export class PlayerListUI {
       if (this.actionConfig && isAlive && (!this.actionConfig.excludeSelf || !isSelf)) {
         let actionLabel = 'Chọn';
         if (this.actionConfig.type === 'vote') actionLabel = 'Bỏ phiếu';
+        else if (this.actionConfig.type === 'mayor') actionLabel = 'Bầu Trưởng Làng';
         else if (this.actionConfig.type === 'seer') actionLabel = 'Soi danh tính';
         else if (this.actionConfig.type === 'werewolf') actionLabel = 'Cắn';
         else if (this.actionConfig.type === 'guard') actionLabel = 'Bảo vệ';

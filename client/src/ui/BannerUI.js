@@ -142,6 +142,7 @@ export class BannerUI {
         this.soundSynth.roosterCrow();
         break;
       case 'VOTING':
+      case 'MAYOR_ELECTION':
         this.soundSynth.votingGong();
         break;
       case 'EXECUTION':
@@ -217,6 +218,13 @@ export class BannerUI {
           title: 'BÌNH MINH LÓ RẠNG',
           subtitle: 'Ánh mặt trời xua tan bóng tối. Chuông làng vang lên thông báo...',
           icon: '🌅',
+          themeClass: 'phase-day'
+        };
+      case 'MAYOR_ELECTION':
+        return {
+          title: 'BẦU TRƯỞNG LÀNG',
+          subtitle: 'Buổi sáng đầu tiên: Bầu chọn Trưởng Làng (Phiếu Trưởng Làng = 1.5 phiếu)!',
+          icon: '👑',
           themeClass: 'phase-day'
         };
       case 'HUNTER_REVENGE':
